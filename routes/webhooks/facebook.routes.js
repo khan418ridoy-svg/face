@@ -3,6 +3,7 @@
 
 const crypto = require('crypto');
 const router = require('express').Router();
+const { Timestamp } = require('firebase-admin/firestore');
 
 const db = require('../../config/firebase');
 const verifySignature = require('../../middleware/verifySignature');
@@ -67,15 +68,6 @@ function safeString(value, maxLength = 1000) {
 
 function makeEventId(type, pageId, sourceId) {
   return `${type}:${pageId}:${sourceId}`;
-}
-
-function fallbackEventId(type, pageId, event) {
-  const hash = crypto
-    .createHash('sha256')
-    .update(JSON.stringify(event))
-    .digest('hex');
-
-  return makeEventId(type, pageId, hash);
 }
 
 function commentDocumentId(commentId) {
@@ -537,7 +529,6 @@ async function handleComment(pageId, value) {
 
   let state = await getCommentState(commentId);
 
-  // Public reply: already sent হলে পুনরায় পাঠাবে না।
   if (!state?.publicReplySent) {
     try {
       await sendPublicCommentReply(
@@ -560,7 +551,6 @@ async function handleComment(pageId, value) {
     }
   }
 
-  // Private reply: already sent হলে পুনরায় পাঠাবে না।
   state = await getCommentState(commentId);
 
   if (!state?.privateReplySent) {
@@ -647,7 +637,6 @@ async function handleMessengerEvent(pageId, event) {
     return;
   }
 
-  // PAGE ECHO / AGENT MESSAGE
   if (message?.is_echo) {
     const psid = event.recipient?.id;
 
@@ -730,7 +719,7 @@ async function processQueuePayload(payload) {
 }
 
 // --------------------------------------------------
-// WORKER
+// WORKER: PROCESS ONE CLAIMED EVENT
 // --------------------------------------------------
 
 async function processClaimedEvent(job) {
@@ -758,7 +747,10 @@ async function processClaimedEvent(job) {
       }
 
     } catch (error) {
-      console.error('[WEBHOOK WORKER] Lease renewal error:', error.message);
+      console.error(
+        '[WEBHOOK WORKER] Lease renewal error:',
+        error.message
+      );
     } finally {
       heartbeatBusy = false;
     }
@@ -770,7 +762,10 @@ async function processClaimedEvent(job) {
     await processQueuePayload(job.payload);
 
     if (leaseLost) {
-      console.warn('[WEBHOOK WORKER] Skipping completion; lease lost:', job.queueId);
+      console.warn(
+        '[WEBHOOK WORKER] Skipping completion; lease lost:',
+        job.queueId
+      );
       return;
     }
 
@@ -801,7 +796,10 @@ async function processClaimedEvent(job) {
           error
         );
       } catch (failError) {
-        console.error('[WEBHOOK WORKER] Could not schedule retry:', failError.message);
+        console.error(
+          '[WEBHOOK WORKER] Could not schedule retry:',
+          failError.message
+        );
       }
     }
 
@@ -810,23 +808,63 @@ async function processClaimedEvent(job) {
   }
 }
 
+// --------------------------------------------------
+// WORKER: FETCH READY QUEUE EVENTS
+// --------------------------------------------------
+
+async function getReadyQueueDocuments() {
+  const collection = db.collection(QUEUE_COLLECTION);
+  const now = Timestamp.now();
+
+  const [queuedSnapshot, retrySnapshot, expiredSnapshot] =
+    await Promise.all([
+      collection
+        .where('status', '==', 'queued')
+        .limit(WORKER_BATCH_SIZE)
+        .get(),
+
+      collection
+        .where('status', '==', 'retry')
+        .where('nextAttemptAt', '<=', now)
+        .limit(WORKER_BATCH_SIZE)
+        .get(),
+
+      collection
+        .where('status', '==', 'processing')
+        .where('leaseUntil', '<=', now)
+        .limit(WORKER_BATCH_SIZE)
+        .get(),
+    ]);
+
+  const documents = new Map();
+
+  for (const snapshot of [
+    queuedSnapshot,
+    retrySnapshot,
+    expiredSnapshot,
+  ]) {
+    for (const document of snapshot.docs) {
+      documents.set(document.id, document);
+    }
+  }
+
+  return Array.from(documents.values())
+    .slice(0, WORKER_BATCH_SIZE);
+}
+
+// --------------------------------------------------
+// WORKER: RUN BATCH
+// --------------------------------------------------
+
 async function runWorkerBatch() {
   if (workerRunning || workerStopped) return;
 
   workerRunning = true;
 
   try {
-    const snapshot = await db
-      .collection(QUEUE_COLLECTION)
-      .where('status', 'in', [
-        'queued',
-        'retry',
-        'processing',
-      ])
-      .limit(WORKER_BATCH_SIZE)
-      .get();
+    const documents = await getReadyQueueDocuments();
 
-    for (const document of snapshot.docs) {
+    for (const document of documents) {
       if (workerStopped) break;
 
       let job;
@@ -834,7 +872,10 @@ async function runWorkerBatch() {
       try {
         job = await claimEvent(document.id);
       } catch (error) {
-        console.error('[WEBHOOK WORKER] Claim failed:', error.message);
+        console.error(
+          '[WEBHOOK WORKER] Claim failed:',
+          error.message
+        );
         continue;
       }
 
@@ -844,20 +885,32 @@ async function runWorkerBatch() {
     }
 
   } catch (error) {
-    console.error('[WEBHOOK WORKER] Polling error:', error.message);
+    console.error(
+      '[WEBHOOK WORKER] Polling error:',
+      error.message
+    );
 
   } finally {
     workerRunning = false;
   }
 }
 
+// --------------------------------------------------
+// WORKER SCHEDULER
+// --------------------------------------------------
+
 function scheduleWorker() {
   if (workerStopped) return;
 
-  setTimeout(async () => {
-    await runWorkerBatch();
-    scheduleWorker();
-  }, WORKER_INTERVAL_MS).unref?.();
+  const timer = setTimeout(async () => {
+    try {
+      await runWorkerBatch();
+    } finally {
+      scheduleWorker();
+    }
+  }, WORKER_INTERVAL_MS);
+
+  timer.unref?.();
 }
 
 // --------------------------------------------------
@@ -897,12 +950,11 @@ function buildQueueItems(body) {
     for (const event of entry.messaging || []) {
       const messageId = safeString(event.message?.mid);
 
-      const sourceId = messageId
-        ? messageId
-        : crypto
-            .createHash('sha256')
-            .update(JSON.stringify(event))
-            .digest('hex');
+      const sourceId = messageId ||
+        crypto
+          .createHash('sha256')
+          .update(JSON.stringify(event))
+          .digest('hex');
 
       items.push({
         eventId: makeEventId(
@@ -944,7 +996,9 @@ function buildQueueItems(body) {
       const commentId = safeString(value.comment_id);
 
       if (!commentId) {
-        console.warn('[FACEBOOK WEBHOOK] Comment ID missing; event ignored.');
+        console.warn(
+          '[FACEBOOK WEBHOOK] Comment ID missing; event ignored.'
+        );
         continue;
       }
 
@@ -1002,15 +1056,18 @@ router.post('/', verifySignature, async (req, res) => {
   try {
     queueItems = buildQueueItems(body);
 
-    // Every event is durably stored before Meta receives HTTP 200.
+    // Save every event before returning HTTP 200 to Meta.
     for (const item of queueItems) {
       await enqueueEvent(item);
     }
 
   } catch (error) {
-    console.error('[FACEBOOK WEBHOOK] Queue save failed:', error.message);
+    console.error(
+      '[FACEBOOK WEBHOOK] Queue save failed:',
+      error.message
+    );
 
-    // Non-2xx lets Meta retry the delivery.
+    // Non-2xx allows Meta to retry the delivery.
     return res.status(503).json({
       success: false,
       message: 'Webhook event could not be saved.',
