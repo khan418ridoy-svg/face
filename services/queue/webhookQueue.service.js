@@ -2,27 +2,16 @@
 'use strict';
 
 const crypto = require('crypto');
-const db = require('../../config/firebase');
-
-const {
-  Timestamp,
-  FieldValue,
-} = require('firebase-admin/firestore');
 
 // --------------------------------------------------
 // CONFIGURATION
 // --------------------------------------------------
 
-const COLLECTION = 'webhookEventQueue';
-
 const MAX_PAYLOAD_BYTES = 200 * 1024;
 const MAX_ATTEMPTS = 5;
 
-// Worker must renew its lease before this period expires.
 const LEASE_MS = 2 * 60 * 1000;
 
-// Recommended worker heartbeat interval: 45 seconds.
-// The worker must call renewLease() periodically.
 const BASE_RETRY_MS = 30 * 1000;
 const MAX_RETRY_MS = 60 * 60 * 1000;
 
@@ -32,7 +21,8 @@ const COMPLETED_RETENTION_MS =
 const FAILED_RETENTION_MS =
   7 * 24 * 60 * 60 * 1000;
 
-const collection = db.collection(COLLECTION);
+// All queue records are stored in server memory.
+const queue = new Map();
 
 // --------------------------------------------------
 // VALIDATION
@@ -87,24 +77,12 @@ function getPayloadSize(payload) {
   return Buffer.byteLength(serialized, 'utf8');
 }
 
-function timestampAfter(milliseconds) {
-  return Timestamp.fromMillis(Date.now() + milliseconds);
-}
-
 function cleanError(error) {
   return String(
     error?.message ||
     error ||
     'Unknown processing error'
   ).slice(0, 500);
-}
-
-function getLeaseUntilMs(data) {
-  return data.leaseUntil?.toMillis?.() || 0;
-}
-
-function getNextAttemptMs(data) {
-  return data.nextAttemptAt?.toMillis?.() || 0;
 }
 
 function getAttempts(data) {
@@ -118,21 +96,35 @@ function getAttempts(data) {
 }
 
 // --------------------------------------------------
+// CLEANUP
+// --------------------------------------------------
+
+function cleanupExpiredEvents() {
+  const now = Date.now();
+
+  for (const [queueId, data] of queue.entries()) {
+    if (
+      (data.status === 'completed' ||
+        data.status === 'failed') &&
+      data.expireAt <= now
+    ) {
+      queue.delete(queueId);
+    }
+  }
+}
+
+// --------------------------------------------------
 // ENQUEUE EVENT
 // --------------------------------------------------
 
 /**
- * Save one webhook event.
+ * Save one webhook event in server memory.
  *
  * eventId must be a stable unique ID.
  *
  * Examples:
  * - Messenger: message.mid
  * - Comment: comment_id
- *
- * Important:
- * If one webhook delivery contains multiple events,
- * the caller must provide a unique ID for each event.
  *
  * Returns:
  * {
@@ -142,6 +134,8 @@ function getAttempts(data) {
  * }
  */
 async function enqueueEvent({ eventId, payload }) {
+  cleanupExpiredEvents();
+
   if (
     !payload ||
     typeof payload !== 'object' ||
@@ -159,39 +153,94 @@ async function enqueueEvent({ eventId, payload }) {
   }
 
   const queueId = createQueueId(eventId);
-  const ref = collection.doc(queueId);
 
-  const result = await db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
-
-    // Existing event means duplicate delivery.
-    if (snapshot.exists) {
-      return {
-        duplicate: true,
-      };
-    }
-
-    transaction.create(ref, {
-      status: 'queued',
-      payload,
-      payloadBytes,
-      attempts: 0,
-      maxAttempts: MAX_ATTEMPTS,
-      nextAttemptAt: Timestamp.now(),
-      createdAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
+  // Existing event means duplicate delivery.
+  if (queue.has(queueId)) {
     return {
-      duplicate: false,
+      queued: true,
+      duplicate: true,
+      queueId,
     };
+  }
+
+  // Store a separate copy to avoid external mutation.
+  const safePayload = JSON.parse(JSON.stringify(payload));
+
+  const now = Date.now();
+
+  queue.set(queueId, {
+    status: 'queued',
+    payload: safePayload,
+    payloadBytes,
+    attempts: 0,
+    maxAttempts: MAX_ATTEMPTS,
+    nextAttemptAt: now,
+    createdAt: now,
+    updatedAt: now,
+    leaseToken: null,
+    leaseUntil: 0,
+    expireAt: 0,
+    lastError: null,
   });
 
   return {
     queued: true,
-    duplicate: result.duplicate,
+    duplicate: false,
     queueId,
   };
+}
+
+// --------------------------------------------------
+// LIST READY EVENT IDS
+// --------------------------------------------------
+
+/**
+ * Return IDs ready for processing.
+ *
+ * Includes:
+ * - queued events
+ * - retry events whose retry time has arrived
+ * - processing events whose lease has expired
+ *
+ * The route worker uses this method to discover jobs.
+ */
+function listReadyEventIds(limit = 20) {
+  cleanupExpiredEvents();
+
+  const safeLimit = Math.max(
+    1,
+    Math.min(Number(limit) || 20, 100)
+  );
+
+  const now = Date.now();
+  const readyIds = [];
+
+  for (const [queueId, data] of queue.entries()) {
+    if (readyIds.length >= safeLimit) {
+      break;
+    }
+
+    const isQueued =
+      data.status === 'queued';
+
+    const isRetryReady =
+      data.status === 'retry' &&
+      data.nextAttemptAt <= now;
+
+    const isExpiredProcessing =
+      data.status === 'processing' &&
+      data.leaseUntil <= now;
+
+    if (
+      isQueued ||
+      isRetryReady ||
+      isExpiredProcessing
+    ) {
+      readyIds.push(queueId);
+    }
+  }
+
+  return readyIds;
 }
 
 // --------------------------------------------------
@@ -199,101 +248,76 @@ async function enqueueEvent({ eventId, payload }) {
 // --------------------------------------------------
 
 /**
- * Atomically claim one queue event.
+ * Claim one queue event.
  *
  * A unique leaseToken is generated for each claim.
- *
- * Another worker can reclaim the event only when
- * the previous worker's lease has expired.
- *
- * Returns:
- * {
- *   queueId,
- *   payload,
- *   attempts,
- *   maxAttempts,
- *   leaseToken,
- *   leaseUntil
- * }
  *
  * Returns null if the event is not ready.
  */
 async function claimEvent(queueId) {
+  cleanupExpiredEvents();
+
   const id = validateQueueId(queueId);
-  const ref = collection.doc(id);
+  const data = queue.get(id);
 
-  return db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
+  if (!data) {
+    return null;
+  }
 
-    if (!snapshot.exists) {
-      return null;
-    }
+  const now = Date.now();
+  const attempts = getAttempts(data);
 
-    const data = snapshot.data();
-    const now = Date.now();
+  const isReady =
+    data.status === 'queued' ||
+    data.status === 'retry';
 
-    const status = data.status;
-    const attempts = getAttempts(data);
+  const isExpiredProcessing =
+    data.status === 'processing' &&
+    data.leaseUntil <= now;
 
-    const isReady =
-      status === 'queued' ||
-      status === 'retry';
+  if (!isReady && !isExpiredProcessing) {
+    return null;
+  }
 
-    const isExpiredProcessing =
-      status === 'processing' &&
-      getLeaseUntilMs(data) <= now;
+  if (
+    isReady &&
+    data.nextAttemptAt > now
+  ) {
+    return null;
+  }
 
-    if (!isReady && !isExpiredProcessing) {
-      return null;
-    }
+  // Do not process beyond the attempt limit.
+  if (attempts >= MAX_ATTEMPTS) {
+    data.status = 'failed';
+    data.lastError = 'Maximum retry attempts reached.';
+    data.failedAt = now;
+    data.updatedAt = now;
+    data.expireAt = now + FAILED_RETENTION_MS;
+    data.leaseToken = null;
+    data.leaseUntil = 0;
 
-    if (
-      isReady &&
-      getNextAttemptMs(data) > now
-    ) {
-      return null;
-    }
+    return null;
+  }
 
-    // Do not process an event beyond the attempt limit.
-    if (attempts >= MAX_ATTEMPTS) {
-      transaction.update(ref, {
-        status: 'failed',
-        lastError: 'Maximum retry attempts reached.',
-        failedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-        expireAt: timestampAfter(FAILED_RETENTION_MS),
-        leaseToken: FieldValue.delete(),
-        leaseUntil: FieldValue.delete(),
-      });
+  const nextAttempts = attempts + 1;
+  const leaseToken = crypto.randomUUID();
+  const leaseUntil = now + LEASE_MS;
 
-      return null;
-    }
+  data.status = 'processing';
+  data.attempts = nextAttempts;
+  data.leaseToken = leaseToken;
+  data.leaseUntil = leaseUntil;
+  data.updatedAt = now;
+  data.expireAt = 0;
 
-    const nextAttempts = attempts + 1;
-    const leaseToken = crypto.randomUUID();
-
-    const leaseUntil = Timestamp.fromMillis(
-      now + LEASE_MS
-    );
-
-    transaction.update(ref, {
-      status: 'processing',
-      attempts: nextAttempts,
-      leaseToken,
-      leaseUntil,
-      updatedAt: FieldValue.serverTimestamp(),
-      expireAt: FieldValue.delete(),
-    });
-
-    return {
-      queueId: id,
-      payload: data.payload,
-      attempts: nextAttempts,
-      maxAttempts: MAX_ATTEMPTS,
-      leaseToken,
-      leaseUntil: leaseUntil.toMillis(),
-    };
-  });
+  return {
+    queueId: id,
+    payload: data.payload,
+    attempts: nextAttempts,
+    maxAttempts: MAX_ATTEMPTS,
+    leaseToken,
+    leaseUntil,
+  };
 }
 
 // --------------------------------------------------
@@ -303,71 +327,53 @@ async function claimEvent(queueId) {
 /**
  * Extend the current worker's lease.
  *
- * Worker must call this periodically during processing.
- *
  * Recommended heartbeat interval: 45 seconds.
- *
- * Returns:
- * { success: true, leaseUntil: timestamp }
- *
- * Returns stale_lease or lease_expired if ownership
- * is no longer valid.
  */
 async function renewLease(queueId, leaseToken) {
   const id = validateQueueId(queueId);
   const token = validateLeaseToken(leaseToken);
 
-  const ref = collection.doc(id);
+  const data = queue.get(id);
 
-  return db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
-
-    if (!snapshot.exists) {
-      return {
-        success: false,
-        status: 'not_found',
-      };
-    }
-
-    const data = snapshot.data();
-
-    if (data.status !== 'processing') {
-      return {
-        success: false,
-        status: data.status || 'unknown',
-      };
-    }
-
-    if (data.leaseToken !== token) {
-      return {
-        success: false,
-        status: 'stale_lease',
-      };
-    }
-
-    const now = Date.now();
-
-    if (getLeaseUntilMs(data) <= now) {
-      return {
-        success: false,
-        status: 'lease_expired',
-      };
-    }
-
-    const leaseUntil = Timestamp.fromMillis(
-      now + LEASE_MS
-    );
-
-    transaction.update(ref, {
-      leaseUntil,
-      updatedAt: FieldValue.serverTimestamp(),
-    });
-
+  if (!data) {
     return {
-      success: true,
-      leaseUntil: leaseUntil.toMillis(),
+      success: false,
+      status: 'not_found',
     };
-  });
+  }
+
+  if (data.status !== 'processing') {
+    return {
+      success: false,
+      status: data.status || 'unknown',
+    };
+  }
+
+  if (data.leaseToken !== token) {
+    return {
+      success: false,
+      status: 'stale_lease',
+    };
+  }
+
+  const now = Date.now();
+
+  if (data.leaseUntil <= now) {
+    return {
+      success: false,
+      status: 'lease_expired',
+    };
+  }
+
+  const leaseUntil = now + LEASE_MS;
+
+  data.leaseUntil = leaseUntil;
+  data.updatedAt = now;
+
+  return {
+    success: true,
+    leaseUntil,
+  };
 }
 
 // --------------------------------------------------
@@ -382,56 +388,50 @@ async function completeEvent(queueId, leaseToken) {
   const id = validateQueueId(queueId);
   const token = validateLeaseToken(leaseToken);
 
-  const ref = collection.doc(id);
+  const data = queue.get(id);
 
-  return db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
-
-    if (!snapshot.exists) {
-      return {
-        success: false,
-        status: 'not_found',
-      };
-    }
-
-    const data = snapshot.data();
-
-    if (data.status !== 'processing') {
-      return {
-        success: false,
-        status: data.status || 'unknown',
-      };
-    }
-
-    if (data.leaseToken !== token) {
-      return {
-        success: false,
-        status: 'stale_lease',
-      };
-    }
-
-    if (getLeaseUntilMs(data) <= Date.now()) {
-      return {
-        success: false,
-        status: 'lease_expired',
-      };
-    }
-
-    transaction.update(ref, {
-      status: 'completed',
-      completedAt: FieldValue.serverTimestamp(),
-      updatedAt: FieldValue.serverTimestamp(),
-      expireAt: timestampAfter(COMPLETED_RETENTION_MS),
-      leaseToken: FieldValue.delete(),
-      leaseUntil: FieldValue.delete(),
-      lastError: FieldValue.delete(),
-    });
-
+  if (!data) {
     return {
-      success: true,
-      status: 'completed',
+      success: false,
+      status: 'not_found',
     };
-  });
+  }
+
+  if (data.status !== 'processing') {
+    return {
+      success: false,
+      status: data.status || 'unknown',
+    };
+  }
+
+  if (data.leaseToken !== token) {
+    return {
+      success: false,
+      status: 'stale_lease',
+    };
+  }
+
+  const now = Date.now();
+
+  if (data.leaseUntil <= now) {
+    return {
+      success: false,
+      status: 'lease_expired',
+    };
+  }
+
+  data.status = 'completed';
+  data.completedAt = now;
+  data.updatedAt = now;
+  data.expireAt = now + COMPLETED_RETENTION_MS;
+  data.leaseToken = null;
+  data.leaseUntil = 0;
+  data.lastError = null;
+
+  return {
+    success: true,
+    status: 'completed',
+  };
 }
 
 // --------------------------------------------------
@@ -440,8 +440,6 @@ async function completeEvent(queueId, leaseToken) {
 
 /**
  * Mark an event failed or schedule a retry.
- *
- * Requires the current worker's leaseToken.
  *
  * Retry delay:
  * Attempt 1: 30 seconds
@@ -454,91 +452,81 @@ async function failEvent(queueId, leaseToken, error) {
   const id = validateQueueId(queueId);
   const token = validateLeaseToken(leaseToken);
 
-  const ref = collection.doc(id);
+  const data = queue.get(id);
   const message = cleanError(error);
 
-  return db.runTransaction(async transaction => {
-    const snapshot = await transaction.get(ref);
+  if (!data) {
+    return {
+      success: false,
+      status: 'not_found',
+    };
+  }
 
-    if (!snapshot.exists) {
-      return {
-        success: false,
-        status: 'not_found',
-      };
-    }
+  if (data.status !== 'processing') {
+    return {
+      success: false,
+      status: data.status || 'unknown',
+    };
+  }
 
-    const data = snapshot.data();
+  if (data.leaseToken !== token) {
+    return {
+      success: false,
+      status: 'stale_lease',
+    };
+  }
 
-    if (data.status !== 'processing') {
-      return {
-        success: false,
-        status: data.status || 'unknown',
-      };
-    }
+  const now = Date.now();
 
-    if (data.leaseToken !== token) {
-      return {
-        success: false,
-        status: 'stale_lease',
-      };
-    }
+  if (data.leaseUntil <= now) {
+    return {
+      success: false,
+      status: 'lease_expired',
+    };
+  }
 
-    if (getLeaseUntilMs(data) <= Date.now()) {
-      return {
-        success: false,
-        status: 'lease_expired',
-      };
-    }
+  const attempts = getAttempts(data);
 
-    const attempts = getAttempts(data);
-
-    // Final failure after maximum attempts.
-    if (attempts >= MAX_ATTEMPTS) {
-      transaction.update(ref, {
-        status: 'failed',
-        lastError: message,
-        failedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-        expireAt: timestampAfter(FAILED_RETENTION_MS),
-        leaseToken: FieldValue.delete(),
-        leaseUntil: FieldValue.delete(),
-      });
-
-      return {
-        success: true,
-        status: 'failed',
-        attempts,
-      };
-    }
-
-    const delayMs = Math.min(
-      BASE_RETRY_MS *
-        Math.pow(2, Math.max(0, attempts - 1)),
-      MAX_RETRY_MS
-    );
-
-    const nextAttemptAt = Timestamp.fromMillis(
-      Date.now() + delayMs
-    );
-
-    transaction.update(ref, {
-      status: 'retry',
-      lastError: message,
-      nextAttemptAt,
-      updatedAt: FieldValue.serverTimestamp(),
-      leaseToken: FieldValue.delete(),
-      leaseUntil: FieldValue.delete(),
-      expireAt: FieldValue.delete(),
-    });
+  // Final failure after maximum attempts.
+  if (attempts >= MAX_ATTEMPTS) {
+    data.status = 'failed';
+    data.lastError = message;
+    data.failedAt = now;
+    data.updatedAt = now;
+    data.expireAt = now + FAILED_RETENTION_MS;
+    data.leaseToken = null;
+    data.leaseUntil = 0;
 
     return {
       success: true,
-      status: 'retry',
+      status: 'failed',
       attempts,
-      retryAfterMs: delayMs,
-      nextAttemptAt: nextAttemptAt.toMillis(),
     };
-  });
+  }
+
+  const delayMs = Math.min(
+    BASE_RETRY_MS *
+      Math.pow(2, Math.max(0, attempts - 1)),
+    MAX_RETRY_MS
+  );
+
+  const nextAttemptAt = now + delayMs;
+
+  data.status = 'retry';
+  data.lastError = message;
+  data.nextAttemptAt = nextAttemptAt;
+  data.updatedAt = now;
+  data.leaseToken = null;
+  data.leaseUntil = 0;
+  data.expireAt = 0;
+
+  return {
+    success: true,
+    status: 'retry',
+    attempts,
+    retryAfterMs: delayMs,
+    nextAttemptAt,
+  };
 }
 
 // --------------------------------------------------
@@ -547,6 +535,7 @@ async function failEvent(queueId, leaseToken, error) {
 
 module.exports = {
   enqueueEvent,
+  listReadyEventIds,
   claimEvent,
   renewLease,
   completeEvent,
