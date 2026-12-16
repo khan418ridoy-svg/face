@@ -1,9 +1,10 @@
 
+'use strict';
+
 /**
  * Facebook Messenger conversational bot.
- * Gemini শুধু customer-এর কথা বুঝবে, reply তৈরি করবে এবং search parameters দেবে।
- * Product search, price, stock, delivery charge এবং order calculation
- * সব server-side code দিয়ে হবে।
+ * Gemini customer-এর কথা বুঝবে এবং reply তৈরি করবে।
+ * Product search, price, stock ও order calculation server-side হবে।
  */
 
 const db = require('../../config/firebase');
@@ -11,19 +12,35 @@ const gemini = require('../ai/gemini.service');
 const fb = require('../channels/facebook.service');
 
 const { getPageConfig, markTokenInvalid } = require('./pages.service');
-const { blankOrder, loadSession, saveSession } = require('./session.service');
-const { ensureFresh, peekProducts, peekCollections } = require('../products.service');
+const {
+  blankOrder,
+  loadSession,
+  saveSession,
+} = require('./session.service');
+
+const {
+  ensureFresh,
+  peekProducts,
+  peekCollections,
+} = require('../products.service');
 
 const cat = require('./catalog.service');
 const trace = require('./trace.service');
 
 const PHONE_RE = /^01[3-9]\d{8}$/;
 
+// Handover duration .env থেকে নিয়ন্ত্রিত হবে।
+const HANDOVER_HOURS = Number(process.env.HANDOVER_HOURS);
 const HANDOVER_MS =
-  (Number(process.env.HANDOVER_HOURS) || 6) * 3600 * 1000;
+  (Number.isFinite(HANDOVER_HOURS) && HANDOVER_HOURS > 0
+    ? HANDOVER_HOURS
+    : 6) * 60 * 60 * 1000;
 
+const SESSION_MINUTES = Number(process.env.SESSION_MINUTES);
 const SESSION_MS =
-  (Number(process.env.SESSION_MINUTES) || 30) * 60 * 1000;
+  (Number.isFinite(SESSION_MINUTES) && SESSION_MINUTES > 0
+    ? SESSION_MINUTES
+    : 30) * 60 * 1000;
 
 const DELIVERY = {
   inside: Number(process.env.DELIVERY_INSIDE_DHAKA ?? 60),
@@ -39,6 +56,9 @@ const T = {
 
   handover:
     'ঠিক আছে 😊 আমাদের একজন প্রতিনিধি শীঘ্রই আপনার সাথে কথা বলবেন।',
+
+  noStock:
+    'দুঃখিত! 😔 এই মুহূর্তে আপনার চাওয়া প্রোডাক্টটি স্টকে খুঁজে পাচ্ছি না।\n\nতবে আমাদের অন্যান্য কালেকশন থেকে পছন্দের কিছু খুঁজে দিতে পারি। 💚',
 
   welcome:
     'আসসালামু আলাইকুম 👋 নিশাত ফ্যাশনে স্বাগতম! আমি আপনার পার্সোনাল শপিং অ্যাসিস্ট্যান্ট। কোন কালেকশন দেখতে চান?',
@@ -57,19 +77,28 @@ const MAIN_QR = [
   { title: 'দাম', payload: 'Q_PRICE' },
   { title: 'অর্ডার করব', payload: 'Q_ORDER' },
   { title: 'ডেলিভারি চার্জ', payload: 'Q_DELIVERY' },
-  { title: 'মানুষের সাথে কথা', payload: 'Q_HUMAN' },
+  { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
+];
+
+const NO_STOCK_QR = [
+  { title: '🛍️ নতুন কালেকশন', payload: 'Q_BEST' },
+  { title: '👖 Pant দেখান', payload: 'Q_PANT' },
+  { title: '💰 বাজেট বলব', payload: 'Q_BUDGET' },
+  { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
 const QR_TEXT = {
-  Q_BEST: 'সবচেয়ে ভালো কী কী প্রোডাক্ট আছে দেখান',
+  Q_BEST: 'নতুন কালেকশন ও সেরা প্রোডাক্ট দেখান',
   Q_PRICE: 'দাম কত?',
   Q_ORDER: 'আমি অর্ডার করতে চাই',
   Q_DELIVERY: 'ডেলিভারি চার্জ কত?',
+  Q_PANT: 'Pant দেখান',
+  Q_BUDGET: 'আমার বাজেটের মধ্যে প্রোডাক্ট দেখান',
 };
 
 const ORDER_QR = [
   { title: 'অর্ডার বাতিল', payload: 'ORDER_CANCEL' },
-  { title: 'মানুষের সাথে কথা', payload: 'Q_HUMAN' },
+  { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
 const CONFIRM_QR = [
@@ -318,14 +347,6 @@ function addVariant(session, p, v) {
   return `✅ ${p.name || p.title} (${labelOf(v)}) যোগ হয়েছে — ${cat.priceOf(p, v)}৳`;
 }
 
-/**
- * Facebook Bot-এর জন্য Gemini call.
- *
- * গুরুত্বপূর্ণ:
- * এখানে Order AI service ব্যবহার করা হচ্ছে না।
- * Facebook Bot-এর নিজস্ব JSON schema সরাসরি generic Gemini service দিয়ে
- * generate করা হচ্ছে।
- */
 async function askGemini({ session, products, index, text, images }) {
   const o = session.order;
 
@@ -558,7 +579,7 @@ async function decide({
     session.collectionId = null;
   }
 
-  // Button payload
+  // Customer requests human agent.
   if (payload === 'Q_HUMAN') {
     session.handover = {
       on: true,
@@ -632,7 +653,6 @@ async function decide({
     };
   }
 
-  // Catalog cache
   const products = cat.scope(
     peekProducts(),
     cfg,
@@ -642,14 +662,13 @@ async function decide({
 
   if (!products.length) {
     return {
-      text: 'দুঃখিত, এখানে এখন কোনো প্রোডাক্ট নেই।',
-      qr: qrMain,
+      text: T.noStock,
+      qr: NO_STOCK_QR,
     };
   }
 
   const index = buildIndex(products);
 
-  // Product card order button
   if (payload.startsWith('ORDER:')) {
     const sku = payload.slice(6);
 
@@ -659,8 +678,8 @@ async function decide({
 
     if (!p) {
       return {
-        text: 'দুঃখিত, প্রোডাক্টটি পাওয়া যায়নি।',
-        qr: qrMain,
+        text: T.noStock,
+        qr: NO_STOCK_QR,
       };
     }
 
@@ -670,8 +689,8 @@ async function decide({
 
     if (!variants.length) {
       return {
-        text: `দুঃখিত, ${p.name || p.title} এখন স্টকে নেই।`,
-        qr: qrMain,
+        text: T.noStock,
+        qr: NO_STOCK_QR,
       };
     }
 
@@ -710,8 +729,8 @@ async function decide({
 
     if (!hit) {
       return {
-        text: 'দুঃখিত, এই অপশনটি পাওয়া যায়নি।',
-        qr: qrMain,
+        text: T.noStock,
+        qr: NO_STOCK_QR,
       };
     }
 
@@ -750,7 +769,6 @@ async function decide({
     };
   }
 
-  // Gemini
   const ai = await askGemini({
     session,
     products,
@@ -825,7 +843,6 @@ async function decide({
     };
   }
 
-  // Product search
   const sq = ai.search || {};
 
   const crit = {
@@ -858,9 +875,17 @@ async function decide({
         3
       );
 
-      lead = found.length
-        ? 'ঠিক ওই রেঞ্জে মিলছে না 😕 তবে কাছাকাছি কয়েকটি দেখুন 👇'
-        : 'দুঃখিত, এ ধরনের কিছু এখন স্টকে নেই 🙏';
+      if (found.length) {
+        lead = 'ঠিক ওই রেঞ্জে মিলছে না 😕 তবে কাছাকাছি কয়েকটি দেখুন 👇';
+      } else {
+        tr.end('search');
+
+        return {
+          text: T.noStock,
+          qr: NO_STOCK_QR,
+          cards: [],
+        };
+      }
     }
 
     tr.end('search');
@@ -872,7 +897,6 @@ async function decide({
     };
   }
 
-  // Order
   const ordering = o.items.length > 0 || ai.intent === 'order';
   const missing = missingOf(o);
 
@@ -997,8 +1021,14 @@ async function handleIncoming(ev) {
 
     tr.end('load_page');
 
+    // Handover চালু থাকলে নির্দিষ্ট Customer-এর জন্য AI pause থাকবে।
     if (session.handover.on) {
-      if (Date.now() - session.handover.at < HANDOVER_MS) {
+      const handoverAt = Number(session.handover.at || 0);
+
+      if (
+        handoverAt &&
+        Date.now() - handoverAt < HANDOVER_MS
+      ) {
         if (dry) {
           out.reply = '(handover চালু: বট চুপ আছে। Reset দিন)';
           return out;
@@ -1007,13 +1037,15 @@ async function handleIncoming(ev) {
         return null;
       }
 
+      // .env-এ নির্ধারিত সময় শেষ হলে AI আবার চালু হবে।
       session.handover = {
         on: false,
         at: 0,
       };
+
+      await saveSession(pageId, psid, session);
     }
 
-    // Session and cache
     tr.begin('cache');
 
     const active =
@@ -1105,7 +1137,7 @@ async function handleIncoming(ev) {
           text: T.fallback,
           qr: [
             {
-              title: 'মানুষের সাথে কথা',
+              title: '👨‍💼 প্রতিনিধির সাথে কথা',
               payload: 'Q_HUMAN',
             },
           ],
@@ -1130,7 +1162,7 @@ async function handleIncoming(ev) {
   return out;
 }
 
-// Page inbox থেকে মানুষ reply দিলে bot ওই customer-এর জন্য pause হয়।
+// Page Inbox থেকে Agent reply দিলে AI ওই Customer-এর জন্য pause হবে।
 async function markHandover(pageId, psid, echo = {}) {
   if (echo.metadata === 'BOT') return;
 
