@@ -628,7 +628,6 @@ function compact(products) {
 // --------------------------------------------------
 // EXPORTS
 // --------------------------------------------------
-
 module.exports = {
   normalizeVariant,
   normalizeProduct,
@@ -641,6 +640,7 @@ module.exports = {
   inStock,
   totalStock,
   lowestPrice,
+  imageOf,
 
   scope,
   search,
