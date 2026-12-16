@@ -1,545 +1,1015 @@
-
 <!doctype html>
 <html lang="bn">
+
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Nishat Bot Dashboard</title>
-<style>
-:root{--bg:#f4f5f9;--card:#fff;--tx:#1b1f2a;--mut:#6b7280;--bd:#e4e6ee;--pri:#6d28d9;--ok:#16a34a;--run:#f59e0b;--err:#dc2626;--skip:#cbd0dc}
-@media(prefers-color-scheme:dark){:root{--bg:#0f1117;--card:#181b24;--tx:#e8eaf0;--mut:#9aa1b2;--bd:#2a2f3d;--skip:#3a4052}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--tx)}
-header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px 18px;background:linear-gradient(90deg,#6d28d9,#a855f7);color:#fff}
-header h1{font-size:18px;margin:0}header .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-main{max-width:1120px;margin:0 auto;padding:14px;display:grid;gap:14px}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:16px}
-h2{font-size:16px;margin:0 0 10px}
-input,select,button,textarea{font:inherit;padding:9px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx)}
-button{cursor:pointer;background:var(--pri);color:#fff;border:0}button.ghost{background:transparent;color:var(--pri);border:1px solid var(--pri)}
-button.fb{background:#1877f2}button.danger{background:transparent;color:var(--err);border:1px solid var(--err)}
-header button{background:#fff;color:var(--pri)}
-nav{display:flex;gap:6px;flex-wrap:wrap}nav button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}nav button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
-.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}.row>input{flex:1;min-width:140px}
-.mut{color:var(--mut);font-size:13px}.err{color:var(--err)}
-.login{max-width:380px;margin:12vh auto;display:grid;gap:10px}
-.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;margin-top:6px}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
-.scroll{overflow-x:auto}.scroll svg{min-width:760px;width:100%;height:auto}
-.node rect{fill:var(--card);stroke:var(--skip);stroke-width:2;transition:.3s}
-.node text{fill:var(--tx);font-family:inherit}.node .d{fill:var(--mut);font-size:11px}.node .s{font-size:11px;fill:var(--mut)}
-.node.done rect{stroke:var(--ok);fill:rgba(22,163,74,.1)}.node.running rect{stroke:var(--run);fill:rgba(245,158,11,.14);animation:pulse 1s infinite}
-.node.error rect{stroke:var(--err);fill:rgba(220,38,38,.12)}.node.skip rect{stroke-dasharray:5 4;opacity:.55}.node.waiting rect{opacity:.7}
-.edge{stroke:var(--skip);stroke-width:2.5;fill:none}.edge.done{stroke:var(--ok)}.edge.error{stroke:var(--err)}
-.edge.running{stroke:var(--run);stroke-dasharray:7 6;animation:dash .6s linear infinite}
-@keyframes dash{to{stroke-dashoffset:-13}}@keyframes pulse{50%{stroke-width:4}}
-.pg{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
-.pgc{border:1px solid var(--bd);border-radius:12px;padding:12px;display:grid;gap:8px}
-.pgc img{width:42px;height:42px;border-radius:50%;object-fit:cover;background:var(--bd)}
-.cols{display:grid;gap:4px;max-height:150px;overflow:auto;padding:6px;border:1px solid var(--bd);border-radius:8px}
-.badge{font-size:12px;padding:2px 8px;border-radius:99px;border:1px solid var(--bd)}.badge.ok{color:var(--ok);border-color:var(--ok)}.badge.bad{color:var(--err);border-color:var(--err)}
-.chat{height:340px;overflow:auto;border:1px solid var(--bd);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
-.b{max-width:85%;padding:8px 12px;border-radius:16px;white-space:pre-wrap;word-break:break-word}.b.u{align-self:flex-end;background:var(--pri);color:#fff}.b.k{align-self:flex-start;background:var(--card);border:1px solid var(--bd)}
-.cards{display:flex;gap:10px;overflow-x:auto;padding:2px}.pc{min-width:170px;border:1px solid var(--bd);border-radius:12px;background:var(--card);overflow:hidden}
-.pc .im{height:90px;background:var(--bd);display:grid;place-items:center;font-size:28px}.pc .im img{width:100%;height:90px;object-fit:cover}.pc .t{padding:8px;font-size:13px}.pc button{width:100%;border-radius:0}
-.qr{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.log{border-top:1px solid var(--bd);padding:7px 0;font-size:13px}.log:first-child{border-top:0}
-.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.kv div{border:1px solid var(--bd);border-radius:10px;padding:10px}.kv b{display:block;font-size:20px}
-[hidden]{display:none!important}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Nishat Bot Dashboard</title>
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --card: #fff;
+      --tx: #1b1f2a;
+      --mut: #6b7280;
+      --bd: #e4e6ee;
+      --pri: #6d28d9;
+      --ok: #16a34a;
+      --run: #f59e0b;
+      --err: #dc2626;
+      --skip: #cbd0dc
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #0f1117;
+        --card: #181b24;
+        --tx: #e8eaf0;
+        --mut: #9aa1b2;
+        --bd: #2a2f3d;
+        --skip: #3a4052
+      }
+    }
+
+    * {
+      box-sizing: border-box
+    }
+
+    body {
+      margin: 0;
+      font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--tx)
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+      background: linear-gradient(90deg, #6d28d9, #a855f7);
+      color: #fff
+    }
+
+    header h1 {
+      font-size: 18px;
+      margin: 0
+    }
+
+    header .r {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap
+    }
+
+    /* ---------- Header buttons ---------- */
+    header button {
+      padding: 9px 20px;
+      font-size: 15px;
+      font-weight: 600;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.45);
+      border-radius: 50px;
+      cursor: pointer;
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+      transition: all 0.3s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    header button:hover {
+      background: #fff;
+      color: var(--pri);
+      transform: translateY(-2px);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+    }
+
+    header button:active {
+      transform: translateY(0);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    header button::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -75%;
+      width: 50%;
+      height: 100%;
+      background: linear-gradient(
+        120deg,
+        transparent,
+        rgba(255, 255, 255, 0.55),
+        transparent
+      );
+      transform: skewX(-20deg);
+      transition: left 0.5s ease;
+    }
+
+    header button:hover::before {
+      left: 125%;
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 14px;
+      display: grid;
+      gap: 14px
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--bd);
+      border-radius: 14px;
+      padding: 16px
+    }
+
+    h2 {
+      font-size: 16px;
+      margin: 0 0 10px
+    }
+
+    input,
+    select,
+    button,
+    textarea {
+      font: inherit;
+      padding: 9px 12px;
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      background: var(--card);
+      color: var(--tx)
+    }
+
+    button {
+      cursor: pointer;
+      background: var(--pri);
+      color: #fff;
+      border: 0
+    }
+
+    button.ghost {
+      background: transparent;
+      color: var(--pri);
+      border: 1px solid var(--pri)
+    }
+
+    button.fb {
+      background: #1877f2
+    }
+
+    button.danger {
+      background: transparent;
+      color: var(--err);
+      border: 1px solid var(--err)
+    }
+
+    nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap
+    }
+
+    nav button {
+      background: var(--card);
+      color: var(--tx);
+      border: 1px solid var(--bd)
+    }
+
+    nav button.on {
+      background: var(--pri);
+      color: #fff;
+      border-color: var(--pri)
+    }
+
+    /* ---------- nav <a> wrapped buttons (Gemini, Agent) ---------- */
+    nav a {
+      display: inline-block;
+      text-decoration: none;
+    }
+
+    nav a button {
+      padding: 9px 18px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--tx);
+      background: var(--card);
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.3s ease;
+    }
+
+    nav a button:hover {
+      background: linear-gradient(135deg, #6d28d9, #a855f7);
+      color: #fff;
+      border-color: transparent;
+      transform: translateY(-2px);
+      box-shadow: 0 6px 16px rgba(109, 40, 217, 0.35);
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px
+    }
+
+    .row>input {
+      flex: 1;
+      min-width: 140px
+    }
+
+    .mut {
+      color: var(--mut);
+      font-size: 13px
+    }
+
+    .err {
+      color: var(--err)
+    }
+
+    .login {
+      max-width: 380px;
+      margin: 12vh auto;
+      display: grid;
+      gap: 10px
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 13px;
+      margin-top: 6px
+    }
+
+    .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 5px
+    }
+
+    .scroll {
+      overflow-x: auto
+    }
+
+    .scroll svg {
+      min-width: 760px;
+      width: 100%;
+      height: auto
+    }
+
+    .node rect {
+      fill: var(--card);
+      stroke: var(--skip);
+      stroke-width: 2;
+      transition: .3s
+    }
+
+    .node text {
+      fill: var(--tx);
+      font-family: inherit
+    }
+
+    .node .d {
+      fill: var(--mut);
+      font-size: 11px
+    }
+
+    .node .s {
+      font-size: 11px;
+      fill: var(--mut)
+    }
+
+    .node.done rect {
+      stroke: var(--ok);
+      fill: rgba(22, 163, 74, .1)
+    }
+
+    .node.running rect {
+      stroke: var(--run);
+      fill: rgba(245, 158, 11, .14);
+      animation: pulse 1s infinite
+    }
+
+    .node.error rect {
+      stroke: var(--err);
+      fill: rgba(220, 38, 38, .12)
+    }
+
+    .node.skip rect {
+      stroke-dasharray: 5 4;
+      opacity: .55
+    }
+
+    .node.waiting rect {
+      opacity: .7
+    }
+
+    .edge {
+      stroke: var(--skip);
+      stroke-width: 2.5;
+      fill: none
+    }
+
+    .edge.done {
+      stroke: var(--ok)
+    }
+
+    .edge.error {
+      stroke: var(--err)
+    }
+
+    .edge.running {
+      stroke: var(--run);
+      stroke-dasharray: 7 6;
+      animation: dash .6s linear infinite
+    }
+
+    @keyframes dash {
+      to {
+        stroke-dashoffset: -13
+      }
+    }
+
+    @keyframes pulse {
+      50% {
+        stroke-width: 4
+      }
+    }
+
+    .pg {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 12px
+    }
+
+    .pgc {
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 12px;
+      display: grid;
+      gap: 8px
+    }
+
+    .pgc img {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      object-fit: cover;
+      background: var(--bd)
+    }
+
+    .cols {
+      display: grid;
+      gap: 4px;
+      max-height: 150px;
+      overflow: auto;
+      padding: 6px;
+      border: 1px solid var(--bd);
+      border-radius: 8px
+    }
+
+    .badge {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--bd)
+    }
+
+    .badge.ok {
+      color: var(--ok);
+      border-color: var(--ok)
+    }
+
+    .badge.bad {
+      color: var(--err);
+      border-color: var(--err)
+    }
+
+    .chat {
+      height: 340px;
+      overflow: auto;
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--bg)
+    }
+
+    .b {
+      max-width: 85%;
+      padding: 8px 12px;
+      border-radius: 16px;
+      white-space: pre-wrap;
+      word-break: break-word
+    }
+
+    .b.u {
+      align-self: flex-end;
+      background: var(--pri);
+      color: #fff
+    }
+
+    .b.k {
+      align-self: flex-start;
+      background: var(--card);
+      border: 1px solid var(--bd)
+    }
+
+    .cards {
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 2px
+    }
+
+    .pc {
+      min-width: 170px;
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      background: var(--card);
+      overflow: hidden
+    }
+
+    .pc .im {
+      height: 90px;
+      background: var(--bd);
+      display: grid;
+      place-items: center;
+      font-size: 28px
+    }
+
+    .pc .im img {
+      width: 100%;
+      height: 90px;
+      object-fit: cover
+    }
+
+    .pc .t {
+      padding: 8px;
+      font-size: 13px
+    }
+
+    .pc button {
+      width: 100%;
+      border-radius: 0
+    }
+
+    .qr {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0
+    }
+
+    .log {
+      border-top: 1px solid var(--bd);
+      padding: 7px 0;
+      font-size: 13px
+    }
+
+    .log:first-child {
+      border-top: 0
+    }
+
+    .kv {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px
+    }
+
+    .kv div {
+      border: 1px solid var(--bd);
+      border-radius: 10px;
+      padding: 10px
+    }
+
+    .kv b {
+      display: block;
+      font-size: 20px
+    }
+
+    [hidden] {
+      display: none !important
+    }
+  </style>
 </head>
+
 <body>
 
-<div id="login" class="card login" hidden>
-  <h2>🔐 Admin Login</h2>
-  <input id="em" type="email" placeholder="Firebase admin ইমেইল" autocomplete="username">
-  <input id="pw" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
-  <button id="lbtn">লগইন</button>
-  <p class="mut err" id="lmsg"></p>
-</div>
+  <div id="login" class="card login" hidden>
+    <h2>🔐 Admin Login</h2>
+    <input id="em" type="email" placeholder="Firebase admin ইমেইল" autocomplete="username">
+    <input id="pw" type="password" placeholder="পাসওয়ার্ড" autocomplete="current-password">
+    <button id="lbtn">লগইন</button>
+    <p class="mut err" id="lmsg"></p>
+  </div>
 
-<div id="app" hidden>
-<header>
-  <h1>🛍️ Nishat Bot Dashboard</h1>
-  <div class="r"><span id="who" class="mut" style="color:#fff"></span><button id="out">লগআউট</button></div>
-</header>
-<main>
-  <nav id="tabs">
-    <button data-t="flow" class="on">📊 ডায়াগ্রাম</button>
-    <button data-t="pages">📄 পেজ ও সেটিং</button>
-    <button data-t="test">💬 টেস্ট চ্যাট</button>
-    <button data-t="sys">🗂️ ক্যাশ ও লগ</button>
-     <a href="./gemini.html" >
-  <button type="button">Gemini</button>
-</a>
-    <a href="./agent.html" >
-  <button type="button">Agent</button>
-</a>
-  </nav>
+  <div id="app" hidden>
+    <header>
+      <h1>🛍️ Nishat Bot Dashboard</h1>
+      <div class="r"><span id="who" class="mut" style="color:#fff"></span><button id="out">লগআউট</button></div>
+    </header>
+    <main>
+      <nav id="tabs">
+        <button data-t="flow" class="on">📊 ডায়াগ্রাম</button>
+        <button data-t="pages">📄 পেজ ও সেটিং</button>
+        <button data-t="test">💬 টেস্ট চ্যাট</button>
+        <button data-t="sys">🗂️ ক্যাশ ও লগ</button>
+        <a href="./gemini.html">
+          <button type="button">Gemini</button>
+        </a>
+        <a href="./agent.html">
+          <button type="button">Agent</button>
+        </a>
+      </nav>
 
-  <section id="t-flow" class="card">
-    <h2>কোন কাজ কখন চলছে (শেষ মেসেজ)</h2>
-    <div class="scroll"><svg id="dg" viewBox="0 0 980 300" role="img" aria-label="workflow diagram"></svg></div>
-    <div class="legend">
-      <span><i class="dot" style="background:var(--ok)"></i>Completed</span>
-      <span><i class="dot" style="background:var(--run)"></i>Running</span>
-      <span><i class="dot" style="background:var(--skip)"></i>Waiting / লাগেনি</span>
-      <span><i class="dot" style="background:var(--err)"></i>Error</span>
-    </div>
-    <p id="last" class="mut"></p>
-  </section>
+      <section id="t-flow" class="card">
+        <h2>কোন কাজ কখন চলছে (শেষ মেসেজ)</h2>
+        <div class="scroll"><svg id="dg" viewBox="0 0 980 300" role="img" aria-label="workflow diagram"></svg></div>
+        <div class="legend">
+          <span><i class="dot" style="background:var(--ok)"></i>Completed</span>
+          <span><i class="dot" style="background:var(--run)"></i>Running</span>
+          <span><i class="dot" style="background:var(--skip)"></i>Waiting / লাগেনি</span>
+          <span><i class="dot" style="background:var(--err)"></i>Error</span>
+        </div>
+        <p id="last" class="mut"></p>
+      </section>
 
-  <section id="t-pages" class="card" hidden>
-    <h2>Meta থেকে পেজ আনুন</h2>
-    <p class="mut">Facebook দিয়ে একবার লগইন করলেই আপনার সব পেজের টোকেন নিয়ে (দীর্ঘমেয়াদি করে) Firebase-এ সেভ হবে। বারবার লগইন লাগবে না।</p>
-    <div class="row"><button class="fb" id="fbl">f &nbsp;Facebook দিয়ে লগইন ও পেজ আনুন</button><span id="fbmsg" class="mut"></span></div>
-    <h2 style="margin-top:16px">সংযুক্ত পেজ ও কোন পেজে কোন কালেকশন</h2>
-    <div id="pages" class="pg"></div>
-  </section>
+      <section id="t-pages" class="card" hidden>
+        <h2>Meta থেকে পেজ আনুন</h2>
+        <p class="mut">Facebook দিয়ে একবার লগইন করলেই আপনার সব পেজের টোকেন নিয়ে (দীর্ঘমেয়াদি করে) Firebase-এ সেভ হবে।
+          বারবার লগইন লাগবে না।</p>
+        <div class="row"><button class="fb" id="fbl">f &nbsp;Facebook দিয়ে লগইন ও পেজ আনুন</button><span id="fbmsg"
+            class="mut"></span></div>
+        <h2 style="margin-top:16px">সংযুক্ত পেজ ও কোন পেজে কোন কালেকশন</h2>
+        <div id="pages" class="pg"></div>
+      </section>
 
-  <section id="t-test" class="card" hidden>
-    <h2>স্যাম্পল মেসেজ দিয়ে টেস্ট</h2>
-    <div class="row"><select id="tpage"></select><span class="mut">টেস্টে Facebook-এ কিছু যায় না, অর্ডারও সেভ হয় না।</span></div>
-    <div class="chat" id="chat"></div>
-    <div class="qr" id="qr"></div>
-    <div class="row"><input id="msg" placeholder="যেমন: 1200 er vitor shirt dekhan"><button id="send">পাঠান</button><button class="ghost" id="reset">Reset</button></div>
-  </section>
+      <section id="t-test" class="card" hidden>
+        <h2>স্যাম্পল মেসেজ দিয়ে টেস্ট</h2>
+        <div class="row"><select id="tpage"></select><span class="mut">টেস্টে Facebook-এ কিছু যায় না, অর্ডারও সেভ হয়
+            না।</span></div>
+        <div class="chat" id="chat"></div>
+        <div class="qr" id="qr"></div>
+        <div class="row"><input id="msg" placeholder="যেমন: 1200 er vitor shirt dekhan"><button
+            id="send">পাঠান</button><button class="ghost" id="reset">Reset</button></div>
+      </section>
 
-  <section id="t-sys" hidden>
-    <div class="card"><h2>প্রোডাক্ট ক্যাশ</h2>
-      <div class="kv" id="cache"></div>
-      <p class="mut" id="cmsg"></p>
-      <button class="ghost" id="crf">এখনই রিফ্রেশ</button>
-    </div>
-    <div class="card" style="margin-top:14px"><h2>সাম্প্রতিক লগ</h2><div id="logs"></div></div>
-  </section>
-</main>
-</div>
+      <section id="t-sys" hidden>
+        <div class="card">
+          <h2>প্রোডাক্ট ক্যাশ</h2>
+          <div class="kv" id="cache"></div>
+          <p class="mut" id="cmsg"></p>
+          <button class="ghost" id="crf">এখনই রিফ্রেশ</button>
+        </div>
+        <div class="card" style="margin-top:14px">
+          <h2>সাম্প্রতিক লগ</h2>
+          <div id="logs"></div>
+        </div>
+      </section>
+    </main>
+  </div>
 
-<script src="/config.js"></script>
-<script type="module">
-import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+  <script src="/config.js"></script>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
-const CFG = window.APP_CONFIG || {};
-const $ = (s) => document.querySelector(s);
-const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.forEach((k) => e.append(k)); return e; };
-const auth = getAuth(initializeApp(CFG.firebase));
-let timer = null, collections = [], pagesData = [];
+    const CFG = window.APP_CONFIG || {};
+    const $ = (s) => document.querySelector(s);
+    const el = (t, props = {}, ...kids) => { const e = Object.assign(document.createElement(t), props); kids.forEach((k) => e.append(k)); return e; };
+    const auth = getAuth(initializeApp(CFG.firebase));
+    let timer = null, collections = [], pagesData = [];
 
-$('#lbtn').onclick = async () => {
-  $('#lmsg').textContent = '';
-  try { await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value); }
-  catch (e) { $('#lmsg').textContent = 'লগইন হয়নি: ' + e.code; }
-};
-$('#out').onclick = () => signOut(auth);
-onAuthStateChanged(auth, (u) => {
-  $('#login').hidden = !!u; $('#app').hidden = !u;
-  clearInterval(timer);
-  if (u) { $('#who').textContent = u.email; boot(); timer = setInterval(refreshLive, 3000); }
-});
-
-async function api(path, body, method) {
-  const token = await auth.currentUser.getIdToken();
-  const r = await fetch(path, {
-    method: method || (body ? 'POST' : 'GET'),
-    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.status);
-  return j;
-}
-
-$('#tabs').onclick = (e) => {
-  const t = e.target.dataset?.t;
-  if (!t) return;
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === e.target));
-  ['flow', 'pages', 'test', 'sys'].forEach((x) => { $('#t-' + x).hidden = x !== t; });
-  refreshLive();
-};
-
-const NODES = [
-  { id: 'webhook', i: '📩', t: 'মেসেজ আসে', d: 'Meta webhook' },
-  { id: 'typing_on', i: '✍️', t: 'Typing On', d: '"লিখছে…" দেখায়' },
-  { id: 'load_page', i: '📄', t: 'পেজ ও সেটিং', d: 'কোন পেজ, কোন কালেকশন' },
-  { id: 'cache', i: '🗂️', t: 'Session / Cache', d: 'cache নাকি meta check' },
-  { id: 'gemini', i: '🧠', t: 'Gemini AI', d: 'বুঝে উত্তর বানায়' },
-  { id: 'search', i: '🛍️', t: 'প্রোডাক্ট খোঁজা', d: 'দাম / কিওয়ার্ড / SKU' },
-  { id: 'reply', i: '💬', t: 'Reply + Cards', d: 'কার্ড ও Quick Reply' },
-  { id: 'save', i: '🧾', t: 'অর্ডার সেভ', d: 'Firestore orders' },
-  { id: 'typing_off', i: '✅', t: 'Typing Off', d: 'শেষ' },
-];
-const W = 160, H = 86, GX = 190, Y1 = 28, Y2 = 186;
-const pos = (n) => (n < 5 ? { x: 20 + n * GX, y: Y1 } : { x: 20 + (9 - n) * GX, y: Y2 });
-const NS = 'http://www.w3.org/2000/svg';
-const s = (tag, attrs = {}, text) => {
-  const e = document.createElementNS(NS, tag);
-  for (const k in attrs) e.setAttribute(k, attrs[k]);
-  if (text != null) e.textContent = text;
-  return e;
-};
-
-function drawDiagram(run) {
-  const svg = $('#dg');
-  svg.replaceChildren();
-
-  const status = (id) => {
-    const st = run?.steps?.[id]?.status;
-    if (st) return st;
-    return run?.done ? 'skip' : 'waiting';
-  };
-
-  const edgeCls = (id) => ({ done: 'done', running: 'running', error: 'error' }[status(id)] || '');
-
-  for (let n = 1; n < NODES.length; n++) {
-    const a = pos(n - 1), b = pos(n);
-    let d;
-    if (n === 5) d = `M${a.x + W / 2},${a.y + H} L${b.x + W / 2},${b.y}`;
-    else if (n < 5) d = `M${a.x + W},${a.y + H / 2} L${b.x},${b.y + H / 2}`;
-    else d = `M${a.x},${a.y + H / 2} L${b.x + W},${b.y + H / 2}`;
-    svg.append(s('path', { d, class: 'edge ' + edgeCls(NODES[n].id) }));
-  }
-
-  NODES.forEach((nd, n) => {
-    const p = pos(n), st = status(nd.id), step = run?.steps?.[nd.id];
-    const g = s('g', { class: 'node ' + st });
-    g.append(s('rect', { x: p.x, y: p.y, width: W, height: H, rx: 14 }));
-    g.append(s('text', { x: p.x + 12, y: p.y + 28, 'font-size': 20 }, nd.i));
-    g.append(s('text', { x: p.x + 42, y: p.y + 27, 'font-size': 14, 'font-weight': 600 }, nd.t));
-    g.append(s('text', { x: p.x + 12, y: p.y + 50, class: 'd' }, nd.d));
-    const label = { done: 'Completed', running: 'Running…', error: 'Error', skip: 'এবার লাগেনি', waiting: 'Waiting' }[st] + (step?.ms != null ? ` · ${step.ms}ms` : '');
-    g.append(s('text', { x: p.x + 12, y: p.y + 72, class: 's' }, label));
-    svg.append(g);
-  });
-
-  const last = $('#last');
-  last.className = run?.error ? 'mut err' : 'mut';
-  last.textContent = run
-    ? `"${(run.meta?.text || '').slice(0, 80)}" · ${run.done ? 'মোট ' + run.ms + 'ms' : 'চলছে…'}${run.error ? ' · ERROR: ' + run.error : ''}`
-    : 'এখনো কোনো মেসেজ আসেনি। "টেস্ট চ্যাট" থেকে একটা মেসেজ পাঠিয়ে দেখুন।';
-}
-
-function drawLogs(logs) {
-  const box = $('#logs');
-  box.replaceChildren();
-
-  if (!Array.isArray(logs) || !logs.length) {
-    return box.append(el('p', { className: 'mut', textContent: 'কিছু নেই।' }));
-  }
-
-  for (const l of logs) {
-    const steps = l.steps || {};
-    const meta = l.meta || {};
-    const done = Object.values(steps).filter((x) => x.status === 'done').length;
-
-    box.append(el('div', { className: 'log' },
-      el('b', { textContent: new Date(l.at || Date.now()).toLocaleTimeString() + ' ' }),
-      el('span', { textContent: `[${String(meta.pageId || '').slice(-6)}/${String(meta.psid || '').slice(-5)}] ${(meta.text || '').slice(0, 70)} ` }),
-      el('span', {
-        className: l.error ? 'err' : 'mut',
-        textContent: l.error ? 'ERROR: ' + l.error : `${done} ধাপ · ${l.ms || 0}ms`
-      })
-    ));
-  }
-}
-
-function drawCache(c) {
-  const box = $('#cache');
-  box.replaceChildren();
-
-  if (!c || typeof c !== 'object' || !('products' in c)) {
-    $('#cmsg').textContent = 'Cache API থেকে সঠিক তথ্য পাওয়া যায়নি।';
-    return;
-  }
-
-  const t = (x) => (x ? new Date(x).toLocaleTimeString() : '—');
-
-  [
-    ['প্রোডাক্ট', c.products],
-    ['কালেকশন', c.collections],
-    ['শেষ লোড', t(c.loadedAt)],
-    ['শেষ meta check', t(c.checkedAt)],
-    ['মোট লোড', c.loads]
-  ].forEach(([k, v]) => {
-    box.append(el('div', {},
-      el('span', { className: 'mut', textContent: k }),
-      el('b', { textContent: String(v ?? '—') })
-    ));
-  });
-
-  $('#cmsg').textContent = 'শেষ সিদ্ধান্ত: ' + (c.lastCheck || 'তথ্য পাওয়া গেছে');
-}
-
-$('#crf').onclick = async () => {
-  const btn = $('#crf');
-  btn.disabled = true;
-  btn.textContent = 'রিফ্রেশ হচ্ছে…';
-
-  try {
-    const response = await api('/api/cache/refresh', {});
-    drawCache(response.cache);
-  } catch (e) {
-    $('#cmsg').textContent = 'Cache refresh ব্যর্থ: ' + e.message;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'এখনই রিফ্রেশ';
-  }
-};
-
-async function refreshLive() {
-  if (!auth.currentUser) return;
-
-  try {
-    const logsResponse = await api('/api/logs');
-    const logs = Array.isArray(logsResponse.logs) ? logsResponse.logs : [];
-
-    if (!$('#t-flow').hidden) {
-      drawDiagram(logs[0] || null);
-    }
-
-    if (!$('#t-sys').hidden) {
-      drawLogs(logs);
-      const cacheResponse = await api('/api/cache');
-      drawCache(cacheResponse.cache);
-    }
-  } catch (e) {
-    $('#last').textContent = 'Dashboard refresh error: ' + e.message;
-    $('#last').className = 'mut err';
-  }
-}
-
-async function loadPages() {
-  const [collectionsResponse, pagesResponse] = await Promise.all([
-    api('/api/collections'),
-    api('/api/pages')
-  ]);
-
-  collections = Array.isArray(collectionsResponse.collections) ? collectionsResponse.collections : [];
-  pagesData = Array.isArray(pagesResponse.pages) ? pagesResponse.pages : [];
-
-  const box = $('#pages');
-  box.replaceChildren();
-
-  if (!pagesData.length) {
-    box.append(el('p', { className: 'mut', textContent: 'এখনো কোনো পেজ সংযুক্ত নেই। উপরের বাটনে Facebook লগইন করুন।' }));
-  }
-
-  for (const p of pagesData) box.append(pageCard(p));
-
-  const sel = $('#tpage');
-  sel.replaceChildren(el('option', { value: '', textContent: 'ডিফল্ট (সব কালেকশন)' }));
-  pagesData.forEach((p) => sel.append(el('option', { value: p.pageId, textContent: p.name || p.pageId })));
-}
-
-function pageCard(p) {
-  const act = el('input', { type: 'checkbox', checked: p.active !== false });
-  const mAll = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode !== 'selected' });
-  const mSel = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode === 'selected' });
-  const cols = el('div', { className: 'cols' });
-
-  const boxes = collections.map((c) => {
-    const cb = el('input', { type: 'checkbox', value: c.id, checked: (p.collectionIds || []).includes(c.id) });
-    cols.append(el('label', {}, cb, ' ' + c.name));
-    return cb;
-  });
-
-  if (!collections.length) cols.append(el('span', { className: 'mut', textContent: 'কোনো কালেকশন পাওয়া যায়নি' }));
-
-  const sync = () => { cols.hidden = !mSel.checked; };
-  mAll.onchange = mSel.onchange = sync;
-  sync();
-
-  const msg = el('span', { className: 'mut' });
-  const save = el('button', { textContent: 'Save' });
-
-  save.onclick = async () => {
-    try {
-      await api(`/api/pages/${p.pageId}/settings`, {
-        active: act.checked,
-        mode: mSel.checked ? 'selected' : 'all',
-        collectionIds: boxes.filter((b) => b.checked).map((b) => b.value)
-      });
-      msg.textContent = '✔ Save হয়েছে';
-    } catch (e) {
-      msg.textContent = e.message;
-    }
-  };
-
-  const sub = el('button', { className: 'ghost', textContent: 'Webhook জোড়া লাগান' });
-  sub.onclick = async () => {
-    try {
-      await api(`/api/pages/${p.pageId}/subscribe`, {});
-      msg.textContent = '✔ জোড়া লেগেছে';
-      loadPages();
-    } catch (e) {
-      msg.textContent = e.message;
-    }
-  };
-
-  const del = el('button', { className: 'danger', textContent: 'সরান' });
-  del.onclick = async () => {
-    if (confirm((p.name || p.pageId) + ' সরাবেন?')) {
-      await api('/api/pages/' + p.pageId, null, 'DELETE');
-      loadPages();
-    }
-  };
-
-  return el('div', { className: 'pgc' },
-    el('div', { className: 'row', style: 'margin:0' },
-      p.picture ? el('img', { src: p.picture, alt: '' }) : el('img', {}),
-      el('div', {},
-        el('b', { textContent: p.name || p.pageId }),
-        el('div', { className: 'mut', textContent: 'ID: ' + p.pageId })
-      )
-    ),
-    el('div', {},
-      el('span', {
-        className: 'badge ' + (p.hasToken && !p.tokenInvalid ? 'ok' : 'bad'),
-        textContent: p.hasToken && !p.tokenInvalid ? 'token ঠিক আছে' : 'আবার Meta login দিন'
-      }),
-      ' ',
-      el('span', {
-        className: 'badge ' + (p.subscribed ? 'ok' : 'bad'),
-        textContent: p.subscribed ? 'webhook যুক্ত' : 'webhook যুক্ত নয়'
-      })
-    ),
-    el('label', {}, act, ' বট চালু'),
-    el('div', {}, el('label', {}, mAll, ' সব কালেকশন '), el('label', {}, mSel, ' নির্বাচিত কালেকশন')),
-    cols,
-    el('div', { className: 'row', style: 'margin:0' }, save, sub, del),
-    msg
-  );
-}
-
-function loadFB() {
-  return new Promise((res, rej) => {
-    if (window.FB) return res();
-    window.fbAsyncInit = () => {
-      FB.init({ appId: CFG.metaAppId, cookie: false, xfbml: false, version: CFG.graphVersion });
-      res();
+    $('#lbtn').onclick = async () => {
+      $('#lmsg').textContent = '';
+      try { await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value); }
+      catch (e) { $('#lmsg').textContent = 'লগইন হয়নি: ' + e.code; }
     };
-    const sc = document.createElement('script');
-    sc.src = 'https://connect.facebook.net/en_US/sdk.js';
-    sc.async = true;
-    sc.onerror = () => rej(new Error('Facebook SDK লোড হয়নি'));
-    document.head.append(sc);
-  });
-}
+    $('#out').onclick = () => signOut(auth);
+    onAuthStateChanged(auth, (u) => {
+      $('#login').hidden = !!u; $('#app').hidden = !u;
+      clearInterval(timer);
+      if (u) { $('#who').textContent = u.email; boot(); timer = setInterval(refreshLive, 3000); }
+    });
 
-$('#fbl').onclick = async () => {
-  const m = $('#fbmsg');
-  if (!CFG.metaAppId) {
-    m.textContent = '.env-এ META_APP_ID দিন';
-    return;
-  }
+    async function api(path, body, method) {
+      const token = await auth.currentUser.getIdToken();
+      const r = await fetch(path, {
+        method: method || (body ? 'POST' : 'GET'),
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || r.status);
+      return j;
+    }
 
-  try {
-    m.textContent = 'Facebook খুলছে…';
-    await loadFB();
+    $('#tabs').onclick = (e) => {
+      const t = e.target.dataset?.t;
+      if (!t) return;
+      document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === e.target));
+      ['flow', 'pages', 'test', 'sys'].forEach((x) => { $('#t-' + x).hidden = x !== t; });
+      refreshLive();
+    };
 
-    const opts = CFG.loginConfigId
-      ? { config_id: CFG.loginConfigId }
-      : { scope: 'pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement' };
+    const NODES = [
+      { id: 'webhook', i: '📩', t: 'মেসেজ আসে', d: 'Meta webhook' },
+      { id: 'typing_on', i: '✍️', t: 'Typing On', d: '"লিখছে…" দেখায়' },
+      { id: 'load_page', i: '📄', t: 'পেজ ও সেটিং', d: 'কোন পেজ, কোন কালেকশন' },
+      { id: 'cache', i: '🗂️', t: 'Session / Cache', d: 'cache নাকি meta check' },
+      { id: 'gemini', i: '🧠', t: 'Gemini AI', d: 'বুঝে উত্তর বানায়' },
+      { id: 'search', i: '🛍️', t: 'প্রোডাক্ট খোঁজা', d: 'দাম / কিওয়ার্ড / SKU' },
+      { id: 'reply', i: '💬', t: 'Reply + Cards', d: 'কার্ড ও Quick Reply' },
+      { id: 'save', i: '🧾', t: 'অর্ডার সেভ', d: 'Firestore orders' },
+      { id: 'typing_off', i: '✅', t: 'Typing Off', d: 'শেষ' },
+    ];
+    const W = 160, H = 86, GX = 190, Y1 = 28, Y2 = 186;
+    const pos = (n) => (n < 5 ? { x: 20 + n * GX, y: Y1 } : { x: 20 + (9 - n) * GX, y: Y2 });
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = (tag, attrs = {}, text) => {
+      const e = document.createElementNS(NS, tag);
+      for (const k in attrs) e.setAttribute(k, attrs[k]);
+      if (text != null) e.textContent = text;
+      return e;
+    };
 
-    FB.login((resp) => {
-      const t = resp?.authResponse?.accessToken;
-      if (!t) {
-        m.textContent = 'লগইন বাতিল হয়েছে';
+    function drawDiagram(run) {
+      const svg = $('#dg');
+      svg.replaceChildren();
+
+      const status = (id) => {
+        const st = run?.steps?.[id]?.status;
+        if (st) return st;
+        return run?.done ? 'skip' : 'waiting';
+      };
+
+      const edgeCls = (id) => ({ done: 'done', running: 'running', error: 'error' }[status(id)] || '');
+
+      for (let n = 1; n < NODES.length; n++) {
+        const a = pos(n - 1), b = pos(n);
+        let d;
+        if (n === 5) d = `M${a.x + W / 2},${a.y + H} L${b.x + W / 2},${b.y}`;
+        else if (n < 5) d = `M${a.x + W},${a.y + H / 2} L${b.x},${b.y + H / 2}`;
+        else d = `M${a.x},${a.y + H / 2} L${b.x + W},${b.y + H / 2}`;
+        svg.append(s('path', { d, class: 'edge ' + edgeCls(NODES[n].id) }));
+      }
+
+      NODES.forEach((nd, n) => {
+        const p = pos(n), st = status(nd.id), step = run?.steps?.[nd.id];
+        const g = s('g', { class: 'node ' + st });
+        g.append(s('rect', { x: p.x, y: p.y, width: W, height: H, rx: 14 }));
+        g.append(s('text', { x: p.x + 12, y: p.y + 28, 'font-size': 20 }, nd.i));
+        g.append(s('text', { x: p.x + 42, y: p.y + 27, 'font-size': 14, 'font-weight': 600 }, nd.t));
+        g.append(s('text', { x: p.x + 12, y: p.y + 50, class: 'd' }, nd.d));
+        const label = { done: 'Completed', running: 'Running…', error: 'Error', skip: 'এবার লাগেনি', waiting: 'Waiting' }[st] + (step?.ms != null ? ` · ${step.ms}ms` : '');
+        g.append(s('text', { x: p.x + 12, y: p.y + 72, class: 's' }, label));
+        svg.append(g);
+      });
+
+      const last = $('#last');
+      last.className = run?.error ? 'mut err' : 'mut';
+      last.textContent = run
+        ? `"${(run.meta?.text || '').slice(0, 80)}" · ${run.done ? 'মোট ' + run.ms + 'ms' : 'চলছে…'}${run.error ? ' · ERROR: ' + run.error : ''}`
+        : 'এখনো কোনো মেসেজ আসেনি। "টেস্ট চ্যাট" থেকে একটা মেসেজ পাঠিয়ে দেখুন।';
+    }
+
+    function drawLogs(logs) {
+      const box = $('#logs');
+      box.replaceChildren();
+
+      if (!Array.isArray(logs) || !logs.length) {
+        return box.append(el('p', { className: 'mut', textContent: 'কিছু নেই।' }));
+      }
+
+      for (const l of logs) {
+        const steps = l.steps || {};
+        const meta = l.meta || {};
+        const done = Object.values(steps).filter((x) => x.status === 'done').length;
+
+        box.append(el('div', { className: 'log' },
+          el('b', { textContent: new Date(l.at || Date.now()).toLocaleTimeString() + ' ' }),
+          el('span', { textContent: `[${String(meta.pageId || '').slice(-6)}/${String(meta.psid || '').slice(-5)}] ${(meta.text || '').slice(0, 70)} ` }),
+          el('span', {
+            className: l.error ? 'err' : 'mut',
+            textContent: l.error ? 'ERROR: ' + l.error : `${done} ধাপ · ${l.ms || 0}ms`
+          })
+        ));
+      }
+    }
+
+    function drawCache(c) {
+      const box = $('#cache');
+      box.replaceChildren();
+
+      if (!c || typeof c !== 'object' || !('products' in c)) {
+        $('#cmsg').textContent = 'Cache API থেকে সঠিক তথ্য পাওয়া যায়নি।';
         return;
       }
 
-      m.textContent = 'পেজ ও টোকেন আনা হচ্ছে…';
-      api('/api/meta/connect', { accessToken: t })
-        .then((r) => {
-          const count = Array.isArray(r.pages) ? r.pages.length : 0;
-          m.textContent = `✔ ${count}টি পেজ সংযুক্ত হয়েছে`;
-          loadPages();
-        })
-        .catch((e) => { m.textContent = e.message; });
-    }, opts);
-  } catch (e) {
-    m.textContent = e.message;
-  }
-};
+      const t = (x) => (x ? new Date(x).toLocaleTimeString() : '—');
 
-const bubble = (cls, t) => {
-  $('#chat').append(el('div', { className: 'b ' + cls, textContent: t }));
-  $('#chat').scrollTop = 1e9;
-};
+      [
+        ['প্রোডাক্ট', c.products],
+        ['কালেকশন', c.collections],
+        ['শেষ লোড', t(c.loadedAt)],
+        ['শেষ meta check', t(c.checkedAt)],
+        ['মোট লোড', c.loads]
+      ].forEach(([k, v]) => {
+        box.append(el('div', {},
+          el('span', { className: 'mut', textContent: k }),
+          el('b', { textContent: String(v ?? '—') })
+        ));
+      });
 
-function showCards(cards) {
-  const row = el('div', { className: 'cards' });
-
-  for (const c of cards) {
-    const b = el('button', { textContent: '🛒 অর্ডার করব' });
-    b.onclick = () => test({ payload: 'ORDER:' + c.sku }, '🛒 ' + c.title);
-
-    row.append(el('div', { className: 'pc' },
-      el('div', { className: 'im' }, c.image ? el('img', { src: c.image, alt: '' }) : '🛍️'),
-      el('div', { className: 't' },
-        el('b', { textContent: c.title }),
-        el('div', { className: 'mut', textContent: c.subtitle })
-      ),
-      b
-    ));
-  }
-
-  $('#chat').append(row);
-  $('#chat').scrollTop = 1e9;
-}
-
-async function test(body, shown) {
-  if (shown) bubble('u', shown);
-
-  try {
-    const r = await api('/api/test', { pageId: $('#tpage').value, ...body });
-
-    if (r.reply) bubble('k', r.reply);
-    if (r.cards?.length) showCards(r.cards);
-
-    const qr = $('#qr');
-    qr.replaceChildren();
-
-    for (const q of r.quickReplies || []) {
-      const b = el('button', { className: 'ghost', textContent: q.title });
-      b.onclick = () => test({ payload: q.payload }, q.title);
-      qr.append(b);
+      $('#cmsg').textContent = 'শেষ সিদ্ধান্ত: ' + (c.lastCheck || 'তথ্য পাওয়া গেছে');
     }
-  } catch (e) {
-    bubble('k', 'ERROR: ' + e.message);
-  }
 
-  refreshLive();
-}
+    $('#crf').onclick = async () => {
+      const btn = $('#crf');
+      btn.disabled = true;
+      btn.textContent = 'রিফ্রেশ হচ্ছে…';
 
-$('#send').onclick = () => {
-  const t = $('#msg').value.trim();
-  if (!t) return;
-  $('#msg').value = '';
-  test({ text: t }, t);
-};
+      try {
+        const response = await api('/api/cache/refresh', {});
+        drawCache(response.cache);
+      } catch (e) {
+        $('#cmsg').textContent = 'Cache refresh ব্যর্থ: ' + e.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'এখনই রিফ্রেশ';
+      }
+    };
 
-$('#msg').onkeydown = (e) => {
-  if (e.key === 'Enter') $('#send').click();
-};
+    async function refreshLive() {
+      if (!auth.currentUser) return;
 
-$('#reset').onclick = async () => {
-  $('#chat').replaceChildren();
-  $('#qr').replaceChildren();
-  await api('/api/test', { reset: true, pageId: $('#tpage').value }).catch(() => {});
-};
+      try {
+        const logsResponse = await api('/api/logs');
+        const logs = Array.isArray(logsResponse.logs) ? logsResponse.logs : [];
 
-$('#tpage').onchange = () => $('#reset').click();
+        if (!$('#t-flow').hidden) {
+          drawDiagram(logs[0] || null);
+        }
 
-async function boot() {
-  drawDiagram(null);
-  try {
-    await loadPages();
-  } catch (e) {
-    $('#fbmsg').textContent = e.message;
-  }
-  refreshLive();
-}
-</script>
+        if (!$('#t-sys').hidden) {
+          drawLogs(logs);
+          const cacheResponse = await api('/api/cache');
+          drawCache(cacheResponse.cache);
+        }
+      } catch (e) {
+        $('#last').textContent = 'Dashboard refresh error: ' + e.message;
+        $('#last').className = 'mut err';
+      }
+    }
+
+    async function loadPages() {
+      const [collectionsResponse, pagesResponse] = await Promise.all([
+        api('/api/collections'),
+        api('/api/pages')
+      ]);
+
+      collections = Array.isArray(collectionsResponse.collections) ? collectionsResponse.collections : [];
+      pagesData = Array.isArray(pagesResponse.pages) ? pagesResponse.pages : [];
+
+      const box = $('#pages');
+      box.replaceChildren();
+
+      if (!pagesData.length) {
+        box.append(el('p', { className: 'mut', textContent: 'এখনো কোনো পেজ সংযুক্ত নেই। উপরের বাটনে Facebook লগইন করুন।' }));
+      }
+
+      for (const p of pagesData) box.append(pageCard(p));
+
+      const sel = $('#tpage');
+      sel.replaceChildren(el('option', { value: '', textContent: 'ডিফল্ট (সব কালেকশন)' }));
+      pagesData.forEach((p) => sel.append(el('option', { value: p.pageId, textContent: p.name || p.pageId })));
+    }
+
+    function pageCard(p) {
+      const act = el('input', { type: 'checkbox', checked: p.active !== false });
+      const mAll = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode !== 'selected' });
+      const mSel = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode === 'selected' });
+      const cols = el('div', { className: 'cols' });
+
+      const boxes = collections.map((c) => {
+        const cb = el('input', { type: 'checkbox', value: c.id, checked: (p.collectionIds || []).includes(c.id) });
+        cols.append(el('label', {}, cb, ' ' + c.name));
+        return cb;
+      });
+
+      if (!collections.length) cols.append(el('span', { className: 'mut', textContent: 'কোনো কালেকশন পাওয়া যায়নি' }));
+
+      const sync = () => { cols.hidden = !mSel.checked; };
+      mAll.onchange = mSel.onchange = sync;
+      sync();
+
+      const msg = el('span', { className: 'mut' });
+      const save = el('button', { textContent: 'Save' });
+
+      save.onclick = async () => {
+        try {
+          await api(`/api/pages/${p.pageId}/settings`, {
+            active: act.checked,
+            mode: mSel.checked ? 'selected' : 'all',
+            collectionIds: boxes.filter((b) => b.checked).map((b) => b.value)
+          });
+          msg.textContent = '✔ Save হয়েছে';
+        } catch (e) {
+          msg.textContent = e.message;
+        }
+      };
+
+      const sub = el('button', { className: 'ghost', textContent: 'Webhook জোড়া লাগান' });
+      sub.onclick = async () => {
+        try {
+          await api(`/api/pages/${p.pageId}/subscribe`, {});
+          msg.textContent = '✔ জোড়া লেগেছে';
+          loadPages();
+        } catch (e) {
+          msg.textContent = e.message;
+        }
+      };
+
+      const del = el('button', { className: 'danger', textContent: 'সরান' });
+      del.onclick = async () => {
+        if (confirm((p.name || p.pageId) + ' সরাবেন?')) {
+          await api('/api/pages/' + p.pageId, null, 'DELETE');
+          loadPages();
+        }
+      };
+
+      return el('div', { className: 'pgc' },
+        el('div', { className: 'row', style: 'margin:0' },
+          p.picture ? el('img', { src: p.picture, alt: '' }) : el('img', {}),
+          el('div', {},
+            el('b', { textContent: p.name || p.pageId }),
+            el('div', { className: 'mut', textContent: 'ID: ' + p.pageId })
+          )
+        ),
+        el('div', {},
+          el('span', {
+            className: 'badge ' + (p.hasToken && !p.tokenInvalid ? 'ok' : 'bad'),
+            textContent: p.hasToken && !p.tokenInvalid ? 'token ঠিক আছে' : 'আবার Meta login দিন'
+          }),
+          ' ',
+          el('span', {
+            className: 'badge ' + (p.subscribed ? 'ok' : 'bad'),
+            textContent: p.subscribed ? 'webhook যুক্ত' : 'webhook যুক্ত নয়'
+          })
+        ),
+        el('label', {}, act, ' বট চালু'),
+        el('div', {}, el('label', {}, mAll, ' সব কালেকশন '), el('label', {}, mSel, ' নির্বাচিত কালেকশন')),
+        cols,
+        el('div', { className: 'row', style: 'margin:0' }, save, sub, del),
+        msg
+      );
+    }
+
+    function loadFB() {
+      return new Promise((res, rej) => {
+        if (window.FB) return res();
+        window.fbAsyncInit = () => {
+          FB.init({ appId: CFG.metaAppId, cookie: false, xfbml: false, version: CFG.graphVersion });
+          res();
+        };
+        const sc = document.createElement('script');
+        sc.src = 'https://connect.facebook.net/en_US/sdk.js';
+        sc.async = true;
+        sc.onerror = () => rej(new Error('Facebook SDK লোড হয়নি'));
+        document.head.append(sc);
+      });
+    }
+
+    $('#fbl').onclick = async () => {
+      const m = $('#fbmsg');
+      if (!CFG.metaAppId) {
+        m.textContent = '.env-এ META_APP_ID দিন';
+        return;
+      }
+
+      try {
+        m.textContent = 'Facebook খুলছে…';
+        await loadFB();
+
+        const opts = CFG.loginConfigId
+          ? { config_id: CFG.loginConfigId }
+          : { scope: 'pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement' };
+
+        FB.login((resp) => {
+          const t = resp?.authResponse?.accessToken;
+          if (!t) {
+            m.textContent = 'লগইন বাতিল হয়েছে';
+            return;
+          }
+
+          m.textContent = 'পেজ ও টোকেন আনা হচ্ছে…';
+          api('/api/meta/connect', { accessToken: t })
+            .then((r) => {
+              const count = Array.isArray(r.pages) ? r.pages.length : 0;
+              m.textContent = `✔ ${count}টি পেজ সংযুক্ত হয়েছে`;
+              loadPages();
+            })
+            .catch((e) => { m.textContent = e.message; });
+        }, opts);
+      } catch (e) {
+        m.textContent = e.message;
+      }
+    };
+
+    const bubble = (cls, t) => {
+      $('#chat').append(el('div', { className: 'b ' + cls, textContent: t }));
+      $('#chat').scrollTop = 1e9;
+    };
+
+    function showCards(cards) {
+      const row = el('div', { className: 'cards' });
+
+      for (const c of cards) {
+        const b = el('button', { textContent: '🛒 অর্ডার করব' });
+        b.onclick = () => test({ payload: 'ORDER:' + c.sku }, '🛒 ' + c.title);
+
+        row.append(el('div', { className: 'pc' },
+          el('div', { className: 'im' }, c.image ? el('img', { src: c.image, alt: '' }) : '🛍️'),
+          el('div', { className: 't' },
+            el('b', { textContent: c.title }),
+            el('div', { className: 'mut', textContent: c.subtitle })
+          ),
+          b
+        ));
+      }
+
+      $('#chat').append(row);
+      $('#chat').scrollTop = 1e9;
+    }
+
+    async function test(body, shown) {
+      if (shown) bubble('u', shown);
+
+      try {
+        const r = await api('/api/test', { pageId: $('#tpage').value, ...body });
+
+        if (r.reply) bubble('k', r.reply);
+        if (r.cards?.length) showCards(r.cards);
+
+        const qr = $('#qr');
+        qr.replaceChildren();
+
+        for (const q of r.quickReplies || []) {
+          const b = el('button', { className: 'ghost', textContent: q.title });
+          b.onclick = () => test({ payload: q.payload }, q.title);
+          qr.append(b);
+        }
+      } catch (e) {
+        bubble('k', 'ERROR: ' + e.message);
+      }
+
+      refreshLive();
+    }
+
+    $('#send').onclick = () => {
+      const t = $('#msg').value.trim();
+      if (!t) return;
+      $('#msg').value = '';
+      test({ text: t }, t);
+    };
+
+    $('#msg').onkeydown = (e) => {
+      if (e.key === 'Enter') $('#send').click();
+    };
+
+    $('#reset').onclick = async () => {
+      $('#chat').replaceChildren();
+      $('#qr').replaceChildren();
+      await api('/api/test', { reset: true, pageId: $('#tpage').value }).catch(() => { });
+    };
+
+    $('#tpage').onchange = () => $('#reset').click();
+
+    async function boot() {
+      drawDiagram(null);
+      try {
+        await loadPages();
+      } catch (e) {
+        $('#fbmsg').textContent = e.message;
+      }
+      refreshLive();
+    }
+  </script>
 </body>
+
 </html>

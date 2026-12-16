@@ -61,6 +61,59 @@
       gap: 10px;
     }
 
+  header a button {
+  margin: 0;
+  font-size: 19px;
+  padding: 10px 24px;
+  font-weight: 600;
+  color: #fff;
+  border: none;
+  border-radius: 50px;
+  cursor: pointer;
+  background: linear-gradient(135deg, #6366f1, #ec4899);
+  background-size: 200% 200%;
+  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
+  transition: all 0.35s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+/* hover effect */
+header a button:hover {
+  background-position: right center;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(236, 72, 153, 0.4);
+}
+
+/* click effect */
+header a button:active {
+  transform: translateY(0);
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}
+
+/* shine sweep animation */
+header a button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -75%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    120deg,
+    transparent,
+    rgba(255, 255, 255, 0.5),
+    transparent
+  );
+  transform: skewX(-20deg);
+  transition: left 0.5s ease;
+}
+
+header a button:hover::before {
+  left: 125%;
+}
+
+
     main {
       max-width: 1100px;
       margin: auto;
@@ -220,33 +273,38 @@
 
   <!-- ADMIN LOGIN -->
 
-  <div id="login" class="card login" hidden>
-    <h2>🔐 Agent Inbox Login</h2>
+<form id="login" class="card login" hidden>
+  <h2>🔐 Agent Inbox Login</h2>
 
-    <input
-      id="email"
-      type="email"
-      placeholder="Admin Email"
-      autocomplete="username"
-    >
+  <input
+    id="email"
+    type="email"
+    placeholder="Admin Email"
+    autocomplete="username"
+    required
+  >
 
-    <input
-      id="password"
-      type="password"
-      placeholder="Password"
-      autocomplete="current-password"
-    >
+  <input
+    id="password"
+    type="password"
+    placeholder="Password"
+    autocomplete="current-password"
+    required
+  >
 
-    <button id="loginBtn">লগইন</button>
+  <button id="loginBtn" type="submit">লগইন</button>
 
-    <p id="loginError" class="mut err"></p>
-  </div>
+  <p id="loginError" class="mut err"></p>
+</form>
 
   <!-- AGENT DASHBOARD -->
 
   <div id="app" hidden>
 
     <header>
+            <a href="./index.html" >
+  <button type="button">Dashboard</button>
+</a>
       <h1>👨‍💼 Nishat Fashion — Agent Inbox</h1>
 
       <div class="right">
@@ -370,7 +428,8 @@
     // LOGIN
     // --------------------------------------------------
 
-    $('#loginBtn').onclick = async () => {
+    $('#login').onsubmit = async (e) => {
+  e.preventDefault();
       $('#loginError').textContent = '';
 
       try {
