@@ -1,12 +1,12 @@
-
 'use strict';
 
 /**
- * Facebook Messenger conversational bot.
- * Gemini customer-এর কথা বুঝবে এবং reply তৈরি করবে।
- * Product search, price, stock ও order calculation server-side হবে।
+ * Facebook Messenger Order Bot
+ * Product search, variant selection, stock validation,
+ * customer information, delivery, confirmation and order save.
  */
 
+const crypto = require('crypto');
 const db = require('../../config/firebase');
 const gemini = require('../ai/gemini.service');
 const fb = require('../channels/facebook.service');
@@ -27,6 +27,10 @@ const {
 const cat = require('./catalog.service');
 const trace = require('./trace.service');
 
+// --------------------------------------------------
+// CONFIG
+// --------------------------------------------------
+
 const PHONE_RE = /^01[3-9]\d{8}$/;
 
 const HANDOVER_HOURS = Number(process.env.HANDOVER_HOURS);
@@ -45,6 +49,12 @@ const DELIVERY = {
   inside: Number(process.env.DELIVERY_INSIDE_DHAKA ?? 60),
   outside: Number(process.env.DELIVERY_OUTSIDE_DHAKA ?? 120),
 };
+
+const PRODUCTS_COLLECTION =
+  process.env.PRODUCTS_COLLECTION || 'products';
+
+const ORDERS_COLLECTION =
+  process.env.ORDERS_COLLECTION || 'orders';
 
 const CONFIRM_RE =
   /^\s*(ha|han|yes|ok|okay|confirm|thik ache|হ্যাঁ|হ্যা|কনফার্ম|ঠিক আছে)\s*[.!।]*\s*$/i;
@@ -106,8 +116,8 @@ const CONFIRM_QR = [
   { title: 'অর্ডার বাতিল', payload: 'ORDER_CANCEL' },
 ];
 
-const SYSTEM = `Tumi "Nishat Fashion"-er Messenger-e ekjon smart, modern sales assistant (personal shopper-er moto).
-Style: shohoj Bangla (customer Banglish/English likhle sei bhashar mix), choto (max 3 line), warm, confident. Dorkare 1-2 ta emoji. ** ba markdown byabohar korbe na.
+const SYSTEM = `Tumi "Nishat Fashion"-er Messenger-e ekjon smart, modern sales assistant.
+Style: shohoj Bangla (customer Banglish/English likhle sei bhashar mix), choto (max 3 line), warm, confident. Dorkare 1-2 ta emoji. Markdown byabohar korbe na.
 
 Shudhu CATALOG-er tothyo bolbe (dam, size, color, stock, product code=sku).
 Catalog-e na thakle bolo ekjon prothinidhi janabe.
@@ -135,77 +145,138 @@ Output shudhu JSON:
 }
 
 Rules:
-- Customer product khujle ba bajet bolle intent "search" dao ar "search" bhoro.
-  keywords-e English ar Bangla duto-i dao.
-  "1200 er vitor" = maxPrice 1200.
-  "1000 theke 2000" = minPrice 1000, maxPrice 2000.
-- Product card gulo system nijei niche dekhabe.
-  Reply-te product-er list likhbe na.
-- Customer product code/SKU likhle sei product-e milao.
-- Order-er somoy color, size o quantity ekshathe jiggesh korbe na. Server age color, tarpor oi color-er available size, tarpor stock-onujayi quantity button dekhabe.
-- Product-er color/size/quantity button server thekei dekhano hoy; nijer reply-te egulo eksathe jiggesh korbe na.
-- Order korte chaile ORDER_STATE-er MISSING field gulo ek ek kore jiggesh koro.
-- Customer ja bole ni tai baniye likhbe na.
-- items: customer ei porjonto ja ja chaise tar PURO list.
-- variantSku shudhu CATALOG-er "vs" theke.
-- zone: ঢাকার ভেতরে হলে "inside", বাইরে হলে "outside"।
-- Customer manush-er sathe kotha bolte chaile intent "handover".
-- Delivery charge: ঢাকার ভেতরে ${DELIVERY.inside} টাকা, ঢাকার বাইরে ${DELIVERY.outside} টাকা। এই প্রশ্নে সরাসরি উত্তর দেবে, কখনো handover intent দেবে না।
-- Customer আগে দেখানো একটিমাত্র product-এর পর order korte chai বললে সেই product-টাই বুঝবে; আবার product-er নাম জিজ্ঞেস করবে না।
-- extract/search-er field-e shudhu customer ja bolechhe tai; na bolle khali/null.
+- Customer product khujle ba budget bolle intent "search" dao.
+- keywords-e English ar Bangla duto-i dao.
+- Product card system nije dekhabe; reply-te product list likhbe na.
+- Product code/SKU dile sei product-er sathe match koro.
+- Color, size, quantity server quick reply diye ek ek kore nibe.
+- ORDER_STATE-er MISSING field gulo ek ek kore jiggesh koro.
+- Customer ja bole ni ta baniye likhbe na.
+- items-e customer-er puro selected item list dibe.
+- variantSku shudhu CATALOG-er "vs" theke nibe.
+- Zone: ঢাকার ভেতরে = inside, বাইরে = outside.
+- Customer manusher sathe kotha bolte chaile intent handover.
+- Delivery charge: ঢাকার ভেতরে ${DELIVERY.inside} টাকা, ঢাকার বাইরে ${DELIVERY.outside} টাকা।
+- Customer age dekhano ekta product-er por order korte chaile oi product bujhbe.
+- extract/search-e customer ja boleche shudhu tai dibe.
 `;
 
 const recentBot = new Map();
 const seen = new Map();
 
+// --------------------------------------------------
+// COMMON HELPERS
+// --------------------------------------------------
+
 function isDup(mid) {
+  if (!mid) return false;
+
   const now = Date.now();
 
   for (const [key, time] of seen) {
-    if (now - time > 600000) seen.delete(key);
+    if (now - time > 10 * 60 * 1000) {
+      seen.delete(key);
+    }
   }
 
-  if (seen.has(mid)) return true;
-
-  seen.set(mid, now);
-  return false;
+  return seen.has(String(mid));
 }
 
-const UP = (s) => String(s || '').toUpperCase();
+function rememberMessage(mid) {
+  if (!mid) return;
 
-const num = (v) =>
-  v === null ||
-  v === undefined ||
-  v === '' ||
-  !Number.isFinite(Number(v))
+  seen.set(String(mid), Date.now());
+
+  // Prevent unbounded in-memory growth.
+  if (seen.size > 5000) {
+    const oldest = seen.keys().next().value;
+    if (oldest) seen.delete(oldest);
+  }
+}
+
+const UP = (value) =>
+  String(value ?? '').trim().toLocaleUpperCase();
+
+const NORMAL = (value) =>
+  String(value ?? '').trim().toLocaleLowerCase();
+
+const num = (value) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  !Number.isFinite(Number(value))
     ? null
-    : Number(v);
+    : Number(value);
 
-const normPhone = (s = '') =>
-  String(s)
-    .replace(/[০-৯]/g, (d) => '০১২৩৪৫৬৭৮৯'.indexOf(d))
+const normPhone = (value = '') =>
+  String(value)
+    .replace(/[০-৯]/g, (digit) => '০১২৩৪৫৬৭৮৯'.indexOf(digit))
     .replace(/[^\d+]/g, '')
     .replace(/^\+?88/, '');
 
-const missingOf = (o) =>
+const safeText = (value, max = 200) =>
+  String(value ?? '').trim().slice(0, max);
+
+const missingOf = (order) =>
   [
-    !o.items.length && 'items',
-    !o.name && 'name',
-    !o.phone && 'phone',
-    !o.address && 'address',
-    !o.zone && 'zone',
+    !Array.isArray(order.items) || !order.items.length
+      ? 'items'
+      : '',
+    !order.name ? 'name' : '',
+    !order.phone ? 'phone' : '',
+    !order.address ? 'address' : '',
+    !order.zone ? 'zone' : '',
   ].filter(Boolean);
 
-const labelOf = (v) =>
-  ([v.color, v.size].filter(Boolean).join(' · ') || String(v.variantSku))
-    .slice(0, 20);
+const labelOf = (variant) =>
+  [
+    variant.color,
+    variant.size,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+    .slice(0, 40) || String(variant.variantSku || 'Variant');
+
+// --------------------------------------------------
+// NORMALIZATION
+// --------------------------------------------------
+
+function normalizeProduct(input) {
+  if (!input || typeof input !== 'object') return null;
+
+  // Catalog service owns the canonical product schema.
+  return cat.normalizeProduct(input);
+}
+
+function normalizeVariantSku(value) {
+  return UP(value);
+}
+
+function getActiveInStockVariants(product) {
+  const normalized = normalizeProduct(product);
+  if (!normalized) return [];
+
+  return (normalized.variants || []).filter((variant) =>
+    variant.active !== false &&
+    Number(variant.stock) > 0 &&
+    Boolean(variant.variantSku)
+  );
+}
 
 function buildIndex(products) {
   const map = new Map();
 
-  for (const product of products) {
+  for (const rawProduct of Array.isArray(products) ? products : []) {
+    const product = normalizeProduct(rawProduct);
+
+    if (!product || !cat.isProductActive(product)) continue;
+
     for (const variant of product.variants || []) {
-      map.set(UP(variant.variantSku), {
+      const sku = normalizeVariantSku(variant.variantSku);
+
+      if (!sku || variant.active === false) continue;
+
+      map.set(sku, {
         p: product,
         v: variant,
       });
@@ -215,109 +286,167 @@ function buildIndex(products) {
   return map;
 }
 
-function priceOrder(o, index) {
+// --------------------------------------------------
+// PRICE AND STOCK VALIDATION
+// --------------------------------------------------
+
+function priceOrder(order, index) {
   const lines = [];
   const problems = [];
   let subtotal = 0;
 
-  for (const item of o.items) {
-    const hit = index.get(UP(item.variantSku));
+  const items = Array.isArray(order.items)
+    ? order.items
+    : [];
+
+  for (const item of items) {
+    const sku = normalizeVariantSku(item.variantSku);
+    const qty = Number(item.qty);
+
+    if (!sku) {
+      problems.push('একটি পণ্যের Variant SKU পাওয়া যায়নি');
+      continue;
+    }
+
+    if (!Number.isInteger(qty) || qty < 1 || qty > 100) {
+      problems.push(`${sku}: সঠিক পরিমাণ দেওয়া হয়নি`);
+      continue;
+    }
+
+    const hit = index.get(sku);
 
     if (!hit) {
-      problems.push(`${item.variantSku} পাওয়া যায়নি`);
+      problems.push(`${item.variantSku} পাওয়া যায়নি`);
       continue;
     }
 
     const { p, v } = hit;
+
+    if (!cat.isProductActive(p) || v.active === false) {
+      problems.push(`${p.name || p.title} বর্তমানে বিক্রির জন্য নেই`);
+      continue;
+    }
+
+    const stock = Math.max(0, Math.floor(Number(v.stock) || 0));
+
+    if (stock < qty) {
+      problems.push(
+        `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${stock}টি`
+      );
+      // Critical: under-stocked item must never enter order total.
+      continue;
+    }
+
     const price = cat.priceOf(p, v);
 
-  if ((v.stock ?? 0) < item.qty) {
-  problems.push(
-    `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${v.stock ?? 0}টি`
-  );
-}
+    if (!Number.isFinite(price) || price <= 0) {
+      problems.push(`${p.name || p.title} এর সঠিক মূল্য পাওয়া যায়নি`);
+      continue;
+    }
+
+    const lineTotal = price * qty;
 
     lines.push({
-      productSku: p.sku,
-      variantId: v.variantId || '',
-      variantSku: v.variantSku,
-      name: p.name || p.title,
-      color: v.color || '',
-      size: v.size || '',
-      qty: item.qty,
+      productId: String(p.id || ''),
+      productSku: String(p.sku || ''),
+      variantId: String(v.variantId || ''),
+      variantSku: String(v.variantSku || ''),
+      name: String(p.name || p.title || 'প্রোডাক্ট'),
+      color: String(v.color || ''),
+      size: String(v.size || ''),
+      qty,
       price,
-      lineTotal: price * item.qty,
+      lineTotal,
     });
 
-    subtotal += price * item.qty;
+    subtotal += lineTotal;
   }
 
   const delivery =
-    o.zone === 'inside' ? DELIVERY.inside : DELIVERY.outside;
+    order.zone === 'inside'
+      ? DELIVERY.inside
+      : order.zone === 'outside'
+        ? DELIVERY.outside
+        : null;
+
+  if (delivery === null || !Number.isFinite(delivery) || delivery < 0) {
+    problems.push('ডেলিভারি এলাকা সঠিকভাবে নির্বাচন করা হয়নি');
+  }
 
   return {
     lines,
     problems,
     subtotal,
-    delivery,
-    total: subtotal + delivery,
+    delivery: delivery ?? 0,
+    total: subtotal + (delivery ?? 0),
   };
 }
 
-function summaryText(o, priced) {
-  const lines = priced.lines.map(
-    (line, i) =>
-      `${i + 1}) ${line.name}${
-        line.color || line.size
-          ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
-          : ''
-      } x${line.qty} = ${line.lineTotal}৳`
+// --------------------------------------------------
+// ORDER SUMMARY
+// --------------------------------------------------
+
+function summaryText(order, priced) {
+  const lines = priced.lines.map((line, index) =>
+    `${index + 1}) ${line.name}${
+      line.color || line.size
+        ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
+        : ''
+    } × ${line.qty} = ${line.lineTotal}৳`
   );
 
   return [
-    '🧾 আপনার অর্ডার:',
+    '🧾 আপনার অর্ডারের বিবরণ:',
+    '',
     ...lines,
     '',
     `সাবটোটাল: ${priced.subtotal}৳`,
     `ডেলিভারি চার্জ: ${priced.delivery}৳`,
-    `মোট: ${priced.total}৳`,
+    `সর্বমোট: ${priced.total}৳`,
     '',
-    `নাম: ${o.name}`,
-    `ফোন: ${o.phone}`,
-    `ঠিকানা: ${o.address}`,
+    `নাম: ${order.name}`,
+    `ফোন: ${order.phone}`,
+    `ঠিকানা: ${order.address}`,
+    `এলাকা: ${order.zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে'}`,
     '',
-    'সব ঠিক থাকলে কনফার্ম করুন 👇',
+    'সব তথ্য ঠিক থাকলে কনফার্ম করুন 👇',
   ].join('\n');
 }
 
-const makeOrderId = () =>
-  `NF${new Date()
+function makeOrderId() {
+  const date = new Date()
     .toISOString()
     .slice(2, 10)
-    .replace(/-/g, '')}-${Math.random()
-    .toString(36)
-    .slice(2, 6)
-    .toUpperCase()}`;
+    .replace(/-/g, '');
 
-function nextStep(session, index, lead) {
-  const o = session.order;
-  const missing = missingOf(o);
+  return `NF${date}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+// --------------------------------------------------
+// ORDER FLOW HELPERS
+// --------------------------------------------------
+
+function nextStep(session, index, lead = '') {
+  const order = session.order;
+  const missing = missingOf(order);
 
   if (missing.length) {
     return {
-      text: `${lead}\n${T.ask[missing[0]]}`,
-      qr: ORDER_QR,
+      text: `${lead ? `${lead}\n\n` : ''}${T.ask[missing[0]]}`,
+      qr: missing[0] === 'zone' ? DELIVERY_QR : ORDER_QR,
     };
   }
 
-  const priced = priceOrder(o, index);
+  const priced = priceOrder(order, index);
 
   if (priced.problems.length) {
+    session.awaitingConfirm = false;
+
     return {
       text:
-        'দুঃখিত: ' +
-        priced.problems.join(', ') +
-        '। কী পরিবর্তন করতে চান?',
+        'দুঃখিত, অর্ডারটি যাচাই করতে সমস্যা হয়েছে:\n' +
+        priced.problems.join('\n') +
+        '\n\nদয়া করে পণ্যের পরিমাণ বা তথ্য ঠিক করুন।',
       qr: ORDER_QR,
     };
   }
@@ -325,43 +454,79 @@ function nextStep(session, index, lead) {
   session.awaitingConfirm = true;
 
   return {
-    text: summaryText(o, priced),
+    text: summaryText(order, priced),
     qr: CONFIRM_QR,
   };
 }
 
-function addVariant(session, p, v, qty = 1) {
-  const o = session.order;
-  const existing = o.items.find(
-    (item) => UP(item.variantSku) === UP(v.variantSku)
+function addVariant(session, product, variant, qty = 1) {
+  const order = session.order;
+
+  if (!Array.isArray(order.items)) {
+    order.items = [];
+  }
+
+  const sku = normalizeVariantSku(variant.variantSku);
+
+  const existing = order.items.find(
+    (item) => normalizeVariantSku(item.variantSku) === sku
   );
 
   if (existing) {
-    existing.qty += qty;
+    existing.qty = Number(existing.qty || 0) + qty;
   } else {
-    o.items.push({ variantSku: v.variantSku, qty });
+    order.items.push({
+      variantSku: String(variant.variantSku),
+      qty,
+    });
   }
 
   session.lastSelectedProduct = {
-    sku: p.sku || '',
-    name: p.name || p.title || '',
+    sku: String(product.sku || ''),
+    name: String(product.name || product.title || ''),
   };
 
-  return `✅ ${p.name || p.title} (${labelOf(v)}) × ${qty} যোগ হয়েছে — ${cat.priceOf(p, v) * qty}৳`;
+  return `✅ ${product.name || product.title} (${labelOf(variant)}) × ${qty} যোগ হয়েছে — ${cat.priceOf(product, variant) * qty}৳`;
 }
 
-function variantPicker(p, variants) {
-  const colors = [...new Set(
-    variants.map((v) => String(v.color || '').trim()).filter(Boolean)
-  )];
+// --------------------------------------------------
+// COLOR / SIZE / QUANTITY PICKERS
+// --------------------------------------------------
+
+function variantPicker(product, variants) {
+  const available = (Array.isArray(variants) ? variants : [])
+    .filter((variant) =>
+      variant.active !== false &&
+      Number(variant.stock) > 0 &&
+      variant.variantSku
+    );
+
+  if (!available.length) {
+    return {
+      text: T.noStock,
+      qr: NO_STOCK_QR,
+    };
+  }
+
+  const colors = [
+    ...new Map(
+      available
+        .filter((variant) => safeText(variant.color))
+        .map((variant) => [
+          NORMAL(variant.color),
+          safeText(variant.color),
+        ])
+    ).values(),
+  ];
 
   if (colors.length) {
     return {
-      text: `${p.name || p.title} (কোড: ${p.sku}) — কোন রঙটি নিতে চান?`,
+      text: `${product.name || product.title} (কোড: ${product.sku || ''}) — কোন রঙটি নিতে চান?`,
       qr: colors.slice(0, 13).map((color) => {
-        const first = variants.find(
-          (v) => String(v.color || '').trim() === color
+        const first = available.find(
+          (variant) => NORMAL(variant.color) === NORMAL(color)
         );
+
         return {
           title: color.slice(0, 20),
           payload: 'COLOR:' + encodeURIComponent(first.variantSku),
@@ -371,61 +536,114 @@ function variantPicker(p, variants) {
   }
 
   return {
-    text: `${p.name || p.title} — কোন সাইজটি নিতে চান?`,
-    qr: variants.slice(0, 13).map((v) => ({
-      title: String(v.size || labelOf(v)).slice(0, 20),
-      payload: 'VAR:' + v.variantSku,
+    text: `${product.name || product.title} — কোন সাইজটি নিতে চান?`,
+    qr: available.slice(0, 13).map((variant) => ({
+      title: String(variant.size || labelOf(variant)).slice(0, 20),
+      payload: 'VAR:' + encodeURIComponent(variant.variantSku),
     })),
   };
 }
 
-function quantityPicker(p, v) {
-  const stock = Math.max(0, Math.floor(Number(v.stock) || 0));
-  const max = Math.min(stock, 10);
+function sizePicker(product, color, variants) {
+  const sameColor = (Array.isArray(variants) ? variants : [])
+    .filter((variant) =>
+      variant.active !== false &&
+      Number(variant.stock) > 0 &&
+      NORMAL(variant.color) === NORMAL(color) &&
+      variant.variantSku
+    );
+
+  if (!sameColor.length) {
+    return variantPicker(product, getActiveInStockVariants(product));
+  }
 
   return {
-    text: `${p.name || p.title} (${labelOf(v)}) — কতটি নিতে চান? স্টকে আছে ${stock}টি।`,
-    qr: Array.from({ length: max }, (_, i) => {
-      const qty = i + 1;
+    text: `${product.name || product.title} — ${color} রঙের কোন সাইজটি নিতে চান?`,
+    qr: sameColor.slice(0, 13).map((variant) => ({
+      title: String(variant.size || labelOf(variant)).slice(0, 20),
+      payload: 'VAR:' + encodeURIComponent(variant.variantSku),
+    })),
+  };
+}
+
+function quantityPicker(product, variant) {
+  const stock = Math.max(
+    0,
+    Math.floor(Number(variant.stock) || 0)
+  );
+
+  const max = Math.min(stock, 10);
+
+  if (!max) {
+    return {
+      text: 'দুঃখিত! এই ভ্যারিয়েন্টটি এখন স্টকে নেই।',
+      qr: variantPicker(product, getActiveInStockVariants(product)).qr,
+    };
+  }
+
+  return {
+    text: `${product.name || product.title} (${labelOf(variant)}) — কতটি নিতে চান? স্টকে আছে ${stock}টি।`,
+    qr: Array.from({ length: max }, (_, index) => {
+      const qty = index + 1;
+
       return {
         title: `${qty}টি`,
-        payload: `QTY:${encodeURIComponent(v.variantSku)}:${qty}`,
+        payload: `QTY:${encodeURIComponent(variant.variantSku)}:${qty}`,
       };
     }),
   };
 }
 
-async function refreshProduct(product) {
-  if (!product) return null;
+// --------------------------------------------------
+// FIRESTORE PRODUCT REFRESH
+// --------------------------------------------------
 
-  const id = product.id || product.productId;
+async function refreshProduct(rawProduct) {
+  if (!rawProduct) return null;
+
+  const product = normalizeProduct(rawProduct);
+  const id = String(product?.id || rawProduct.productId || '');
+
   if (!id) {
-    console.error('[bot] Cannot refresh product stock: product ID missing');
+    console.error('[bot] Cannot refresh product: product ID missing');
     return null;
   }
 
   try {
-    const snap = await db
-      .collection(process.env.PRODUCTS_COLLECTION || 'products')
-      .doc(String(id))
+    const snapshot = await db
+      .collection(PRODUCTS_COLLECTION)
+      .doc(id)
       .get();
 
-    if (!snap.exists) return null;
-    return { id: snap.id, ...snap.data() };
-  } catch (err) {
-    console.error('[bot] Product stock refresh failed:', err.message);
+    if (!snapshot.exists) return null;
+
+    // Critical: normalize freshly fetched Firestore product.
+    return normalizeProduct({
+      id: snapshot.id,
+      ...snapshot.data(),
+    });
+  } catch (error) {
+    console.error('[bot] Product refresh failed:', error.message);
     return null;
   }
 }
 
+// --------------------------------------------------
+// DELIVERY HELPERS
+// --------------------------------------------------
+
 function deliveryZone(text = '') {
   const value = String(text).toLowerCase();
 
-  if (/(ঢাকার\s*(ভেতরে|ভিতরে)|ঢাকা\s*সিটির?\s*ভেতরে|inside\s*dhaka|dhaka\s*(city|inside))/i.test(value)) {
+  if (
+    /(ঢাকার\s*(ভেতরে|ভিতরে)|ঢাকা\s*সিটির?\s*ভেতরে|inside\s*dhaka|dhaka\s*(city|inside))/i.test(value)
+  ) {
     return 'inside';
   }
 
-  if (/(ঢাকার\s*বাইরে|ঢাকা\s*র? বাইরে|outside\s*dhaka|outside\s*of\s*dhaka)/i.test(value)) {
+  if (
+    /(ঢাকার\s*বাইরে|ঢাকা\s*র? বাইরে|outside\s*dhaka|outside\s*of\s*dhaka)/i.test(value)
+  ) {
     return 'outside';
   }
 
@@ -433,12 +651,19 @@ function deliveryZone(text = '') {
 }
 
 function isDeliveryQuestion(text = '') {
-  return /(ডেলিভারি|delivery|shipping)\s*(চার্জ|খরচ|ফি|charge|cost|fee)?|(চার্জ|খরচ)\s*(কত|কতো|কী)/i.test(String(text));
+  return /(ডেলিভারি|delivery|shipping)\s*(চার্জ|খরচ|ফি|charge|cost|fee)?|(চার্জ|খরচ)\s*(কত|কতো|কী)/i.test(
+    String(text)
+  );
 }
 
 function deliveryAnswer(zone) {
-  const amount = zone === 'inside' ? DELIVERY.inside : DELIVERY.outside;
-  const area = zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
+  const amount = zone === 'inside'
+    ? DELIVERY.inside
+    : DELIVERY.outside;
+
+  const area = zone === 'inside'
+    ? 'ঢাকার ভেতরে'
+    : 'ঢাকার বাইরে';
 
   return {
     text: `${area} ডেলিভারি চার্জ ${amount} টাকা। 😊 আর কিছু জানতে চান?`,
@@ -446,39 +671,41 @@ function deliveryAnswer(zone) {
   };
 }
 
+// --------------------------------------------------
+// GEMINI
+// --------------------------------------------------
+
 async function askGemini({ session, products, index, text, images }) {
-  const o = session.order;
+  const order = session.order;
 
   const state = {
-    items: o.items.map((item) => {
+    items: (order.items || []).map((item) => {
       const hit = index.get(UP(item.variantSku));
 
       return {
         variantSku: item.variantSku,
-        name: hit?.p.name || hit?.p.title,
-        color: hit?.v.color,
-        size: hit?.v.size,
+        name: hit?.p?.name || hit?.p?.title || '',
+        color: hit?.v?.color || '',
+        size: hit?.v?.size || '',
         qty: item.qty,
       };
     }),
 
-    name: o.name,
-    phone: o.phone,
-    address: o.address,
-    zone: o.zone,
+    name: order.name,
+    phone: order.phone,
+    address: order.address,
+    zone: order.zone,
   };
-
-  // Conversation transcript is intentionally not stored or sent to Gemini.
 
   const prompt =
     `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
     `ORDER_STATE: ${JSON.stringify(state)}\n` +
-    `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
+    `MISSING: ${JSON.stringify(missingOf(order))}\n\n` +
     `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
 
   const parts = [
     { text: prompt },
-    ...images.slice(0, 2).map((image) => ({
+    ...(Array.isArray(images) ? images.slice(0, 2) : []).map((image) => ({
       inlineData: {
         mimeType: image.mimeType,
         data: image.data,
@@ -498,40 +725,72 @@ async function askGemini({ session, products, index, text, images }) {
   return result.json;
 }
 
-async function freshenIndex(o, index) {
+// --------------------------------------------------
+// REFRESH ORDER VARIANTS FROM FIRESTORE
+// --------------------------------------------------
+
+async function freshenIndex(order, index) {
   const ids = new Set();
 
-  for (const item of o.items) {
+  for (const item of order.items || []) {
     const hit = index.get(UP(item.variantSku));
 
-    if (hit?.p.id) ids.add(hit.p.id);
+    if (hit?.p?.id) {
+      ids.add(String(hit.p.id));
+    }
   }
 
   for (const id of ids) {
     try {
-      const snap = await db
-        .collection(process.env.PRODUCTS_COLLECTION || 'products')
+      const snapshot = await db
+        .collection(PRODUCTS_COLLECTION)
         .doc(id)
         .get();
 
-      if (!snap.exists) continue;
+      if (!snapshot.exists) {
+        // Remove stale variants belonging to deleted product.
+        for (const [sku, hit] of index.entries()) {
+          if (String(hit.p?.id) === id) index.delete(sku);
+        }
+        continue;
+      }
 
-      const product = {
-        id,
-        ...snap.data(),
-      };
+      const product = normalizeProduct({
+        id: snapshot.id,
+        ...snapshot.data(),
+      });
+
+      // Remove old variant records before adding fresh ones.
+      for (const [sku, hit] of index.entries()) {
+        if (String(hit.p?.id) === id) index.delete(sku);
+      }
+
+      if (!cat.isProductActive(product)) continue;
 
       for (const variant of product.variants || []) {
-        index.set(UP(variant.variantSku), {
+        const sku = UP(variant.variantSku);
+
+        if (!sku || variant.active === false) continue;
+
+        index.set(sku, {
           p: product,
           v: variant,
         });
       }
-    } catch (_) {
-      // Cache ব্যবহার করা হবে।
+    } catch (error) {
+      console.error(
+        '[bot] Could not refresh order product:',
+        id,
+        error.message
+      );
+      throw new Error('অর্ডারের পণ্যের সর্বশেষ স্টক যাচাই করা যায়নি।');
     }
   }
 }
+
+// --------------------------------------------------
+// CONFIRM ORDER
+// --------------------------------------------------
 
 async function confirmOrder({
   session,
@@ -542,27 +801,28 @@ async function confirmOrder({
   dry,
   tr,
 }) {
-  const o = session.order;
+  const order = session.order;
+  const missing = missingOf(order);
 
-  if (missingOf(o).length) {
+  if (missing.length) {
     return {
-      text: 'কিছু তথ্য এখনো বাকি আছে। ' + T.ask[missingOf(o)[0]],
-      qr: ORDER_QR,
+      text: T.ask[missing[0]],
+      qr: missing[0] === 'zone' ? DELIVERY_QR : ORDER_QR,
     };
   }
 
-  await freshenIndex(o, index);
+  // Never confirm from an old product cache.
+  await freshenIndex(order, index);
 
-  const priced = priceOrder(o, index);
+  const priced = priceOrder(order, index);
 
-  if (priced.problems.length) {
+  if (priced.problems.length || !priced.lines.length) {
     session.awaitingConfirm = false;
 
     return {
       text:
-        'দুঃখিত: ' +
-        priced.problems.join(', ') +
-        '। কী পরিবর্তন করতে চান?',
+        'দুঃখিত, অর্ডারটি আবার যাচাই করতে সমস্যা হয়েছে:\n' +
+        priced.problems.join('\n'),
       qr: ORDER_QR,
     };
   }
@@ -576,10 +836,10 @@ async function confirmOrder({
     pageId,
 
     customer: {
-      name: o.name,
-      phone: o.phone,
-      address: o.address,
-      zone: o.zone,
+      name: order.name,
+      phone: order.phone,
+      address: order.address,
+      zone: order.zone,
     },
 
     items: priced.lines,
@@ -594,23 +854,31 @@ async function confirmOrder({
     adminSeen: false,
 
     channel: {
+      type: 'facebook_messenger',
       senderId: psid,
     },
 
     createdAt: new Date().toISOString(),
+    createdAtMs: Date.now(),
   };
 
   tr.begin('save');
 
   if (!dry) {
-    await db.collection('orders').doc(orderId).set(draft);
+    // Create prevents accidental overwrite of an existing order ID.
+    await db
+      .collection(ORDERS_COLLECTION)
+      .doc(orderId)
+      .create(draft);
 
     if (process.env.ADMIN_PSID) {
       fb.sendMessage(
         cfg.accessToken,
         process.env.ADMIN_PSID,
-        `🛒 নতুন অর্ডার ${orderId}\n${o.name} - ${o.phone}\nমোট ${priced.total}৳`
-      ).catch(() => {});
+        `🛒 নতুন অর্ডার ${orderId}\n${order.name} - ${order.phone}\nমোট ${priced.total}৳`
+      ).catch((error) => {
+        console.error('[bot] Admin notification failed:', error.message);
+      });
     }
   }
 
@@ -618,6 +886,8 @@ async function confirmOrder({
 
   session.order = blankOrder();
   session.awaitingConfirm = false;
+  session.lastSelectedProduct = null;
+  session.lastShownProducts = [];
 
   return {
     text:
@@ -626,11 +896,14 @@ async function confirmOrder({
       `মোট: ${priced.total}৳\n` +
       `আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚` +
       (dry ? '\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
-
     qr: [],
     orderId,
   };
 }
+
+// --------------------------------------------------
+// MAIN DECISION ENGINE
+// --------------------------------------------------
 
 async function decide({
   cfg,
@@ -642,17 +915,24 @@ async function decide({
   images,
   dry,
   tr,
-}) {
-  const o = session.order;
+})
+ {
+  const order = session.order;
 
-  const all = peekCollections();
+  // Normalize older/malformed session values.
+  if (!Array.isArray(order.items)) order.items = [];
+
+  text = safeText(text, 10000);
+  payload = safeText(payload, 1000);
+
+  const allCollections = peekCollections();
 
   const allowed =
     cfg.mode === 'selected'
-      ? all.filter((collection) =>
-          (cfg.collectionIds || []).includes(String(collection.id))
+      ? allCollections.filter((collection) =>
+          (cfg.collectionIds || []).map(String).includes(String(collection.id))
         )
-      : all;
+      : allCollections;
 
   const multi = allowed.length > 1;
 
@@ -666,11 +946,14 @@ async function decide({
   if (
     session.collectionId &&
     session.collectionId !== '*' &&
-    !allowed.some((collection) => collection.id === session.collectionId)
+    !allowed.some((collection) =>
+      String(collection.id) === String(session.collectionId)
+    )
   ) {
     session.collectionId = null;
   }
 
+  // Human handover.
   if (payload === 'Q_HUMAN') {
     session.handover = {
       on: true,
@@ -683,45 +966,72 @@ async function decide({
     };
   }
 
+  // Cancel current order.
   if (payload === 'ORDER_CANCEL') {
     session.order = blankOrder();
     session.awaitingConfirm = false;
+    session.lastSelectedProduct = null;
 
     return {
-      text: 'অর্ডার বাতিল করা হয়েছে। আর কিছু দেখতে চান?',
+      text: 'আপনার অর্ডার বাতিল করা হয়েছে। আর কিছু দেখতে চান?',
       qr: qrMain,
     };
   }
 
+  // User wants to edit order before confirmation.
   if (payload === 'CONFIRM_NO') {
     session.awaitingConfirm = false;
 
     return {
       text:
-        'ঠিক আছে 😊 কী পরিবর্তন করতে চান বলুন (প্রোডাক্ট, সাইজ, ঠিকানা ইত্যাদি)।',
+        'ঠিক আছে 😊 কী পরিবর্তন করতে চান বলুন। পণ্যের কোড, রঙ, সাইজ, পরিমাণ অথবা ঠিকানা লিখতে পারেন।',
       qr: ORDER_QR,
     };
   }
 
+  // Collection selection.
   if (payload.startsWith('COL:')) {
     const id = payload.slice(4);
+
+    if (
+      id !== '*' &&
+      !allowed.some((collection) =>
+        String(collection.id) === String(id)
+      )
+    ) {
+      return {
+        text: 'এই কালেকশনটি এখন পাওয়া যাচ্ছে না। অন্যটি বেছে নিন।',
+        qr: qrMain,
+      };
+    }
+
     session.collectionId = id;
 
     const name =
       id === '*'
         ? 'সব'
-        : allowed.find((collection) => collection.id === id)?.name || id;
+        : allowed.find((collection) =>
+            String(collection.id) === String(id)
+          )?.name || id;
 
     return {
-      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
+      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
       qr: qrMain,
     };
   }
 
-  if (QR_TEXT[payload]) text = QR_TEXT[payload];
+  if (QR_TEXT[payload]) {
+    text = QR_TEXT[payload];
+  }
 
-  if (payload === 'DELIVERY:inside' || payload === 'DELIVERY:outside') {
-    return deliveryAnswer(payload.endsWith('inside') ? 'inside' : 'outside');
+  // Delivery quick replies.
+  if (
+    payload === 'DELIVERY:inside' ||
+    payload === 'DELIVERY:outside'
+  ) {
+    return deliveryAnswer(
+      payload.endsWith('inside') ? 'inside' : 'outside'
+    );
   }
 
   if (isDeliveryQuestion(text)) {
@@ -746,13 +1056,11 @@ async function decide({
   ) {
     return {
       text: T.welcome,
-
       qr: [
         ...allowed.slice(0, 11).map((collection) => ({
-          title: collection.name,
+          title: String(collection.name || collection.id).slice(0, 20),
           payload: 'COL:' + collection.id,
         })),
-
         {
           title: 'সব দেখুন',
           payload: 'COL:*',
@@ -777,121 +1085,164 @@ async function decide({
 
   const index = buildIndex(products);
 
+  // ------------------------------------------------
+  // START ORDER BY PRODUCT SKU
+  // ------------------------------------------------
+
   if (payload.startsWith('ORDER:')) {
     const sku = payload.slice(6);
+
     const cached =
-      products.find((product) => String(product.sku) === sku) ||
-      peekProducts().find((product) => String(product.sku) === sku);
-    const p = await refreshProduct(cached);
+      products.find((product) => UP(product.sku) === UP(sku)) ||
+      peekProducts().find((product) => UP(product.sku) === UP(sku));
 
-    if (!p) return { text: T.noStock, qr: NO_STOCK_QR };
+    const product = await refreshProduct(cached);
+    const variants = getActiveInStockVariants(product);
 
-    const variants = (p.variants || []).filter(
-      (variant) => Number(variant.stock) > 0
-    );
+    if (!product || !variants.length) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
 
-    if (!variants.length) return { text: T.noStock, qr: NO_STOCK_QR };
-
-    return variantPicker(p, variants);
+    return variantPicker(product, variants);
   }
+    // ------------------------------------------------
+  // COLOR SELECTION
+  // ------------------------------------------------
 
   if (payload.startsWith('COLOR:')) {
+    const encodedSku = payload.slice(6);
     let variantSku = '';
+
     try {
-      variantSku = decodeURIComponent(payload.slice(6));
+      variantSku = decodeURIComponent(encodedSku);
     } catch (_) {
-      variantSku = payload.slice(6);
+      variantSku = encodedSku;
     }
 
     const selected =
       index.get(UP(variantSku)) ||
       buildIndex(peekProducts()).get(UP(variantSku));
 
-    if (!selected) return { text: T.noStock, qr: NO_STOCK_QR };
+    if (!selected) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
 
-    const freshProduct = await refreshProduct(selected.p);
-    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+    const product = await refreshProduct(selected.p);
 
-    const freshColorVariant = (freshProduct.variants || []).find(
-      (variant) => UP(variant.variantSku) === UP(variantSku)
+    if (!product) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
+
+    const variants = getActiveInStockVariants(product);
+
+    const selectedVariant = (product.variants || []).find(
+      (variant) =>
+        UP(variant.variantSku) === UP(variantSku) &&
+        variant.active !== false
     );
 
-    const available = (freshProduct.variants || []).filter(
-      (variant) => Number(variant.stock) > 0
-    );
-
-    if (!freshColorVariant) {
+    if (!selectedVariant) {
       return {
         text: 'দুঃখিত! এই রঙটি আর পাওয়া যাচ্ছে না। অন্য রঙ বেছে নিন।',
-        qr: variantPicker(freshProduct, available).qr,
+        qr: variantPicker(product, variants).qr,
       };
     }
 
-    const selectedColor = String(freshColorVariant.color || '').trim();
-    const sameColor = (freshProduct.variants || []).filter(
+    const selectedColor = safeText(selectedVariant.color);
+
+    if (!selectedColor) {
+      return {
+        text: 'এই ভ্যারিয়েন্টের রঙ পাওয়া যায়নি। আবার পণ্য নির্বাচন করুন।',
+        qr: variantPicker(product, variants).qr,
+      };
+    }
+
+    const sameColor = variants.filter(
       (variant) =>
-        Number(variant.stock) > 0 &&
-        String(variant.color || '').trim() === selectedColor
+        NORMAL(variant.color) === NORMAL(selectedColor)
     );
 
     if (!sameColor.length) {
       return {
         text: 'দুঃখিত! এই রঙের কোনো সাইজ এখন স্টকে নেই। অন্য রঙ বেছে নিন।',
-        qr: variantPicker(freshProduct, available).qr,
+        qr: variantPicker(product, variants).qr,
       };
     }
 
     for (const variant of sameColor) {
-      index.set(UP(variant.variantSku), { p: freshProduct, v: variant });
+      index.set(UP(variant.variantSku), {
+        p: product,
+        v: variant,
+      });
     }
 
-    return {
-      text: `${freshProduct.name || freshProduct.title} — ${selectedColor} রঙের কোন সাইজটি নিতে চান?`,
-      qr: sameColor.slice(0, 13).map((variant) => ({
-        title: String(variant.size || labelOf(variant)).slice(0, 20),
-        payload: 'VAR:' + variant.variantSku,
-      })),
-    };
+    return sizePicker(product, selectedColor, sameColor);
   }
 
+  // ------------------------------------------------
+  // SIZE / VARIANT SELECTION
+  // ------------------------------------------------
+
   if (payload.startsWith('VAR:')) {
-    const sku = payload.slice(4);
+    let sku = payload.slice(4);
+
+    try {
+      sku = decodeURIComponent(sku);
+    } catch (_) {
+      // Keep original payload.
+    }
+
     const hit =
       index.get(UP(sku)) ||
       buildIndex(peekProducts()).get(UP(sku));
 
-    if (!hit) return { text: T.noStock, qr: NO_STOCK_QR };
+    if (!hit) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
 
-    const freshProduct = await refreshProduct(hit.p);
-    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+    const product = await refreshProduct(hit.p);
 
-    const freshVariant = (freshProduct.variants || []).find(
-      (variant) => UP(variant.variantSku) === UP(sku)
+    if (!product) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
+
+    const freshVariant = (product.variants || []).find(
+      (variant) =>
+        UP(variant.variantSku) === UP(sku) &&
+        variant.active !== false
     );
 
     if (!freshVariant || Number(freshVariant.stock) <= 0) {
-      const available = (freshProduct.variants || []).filter(
-        (variant) => Number(variant.stock) > 0
-      );
+      const available = getActiveInStockVariants(product);
+
       return {
         text: 'দুঃখিত! এই সাইজটি এখন স্টকে নেই। অন্য সাইজ বা রঙ বেছে নিন।',
-        qr: variantPicker(freshProduct, available).qr,
+        qr: variantPicker(product, available).qr,
       };
     }
 
     index.set(UP(freshVariant.variantSku), {
-      p: freshProduct,
+      p: product,
       v: freshVariant,
     });
 
-    return quantityPicker(freshProduct, freshVariant);
+    return quantityPicker(product, freshVariant);
   }
+
+  // ------------------------------------------------
+  // QUANTITY SELECTION
+  // ------------------------------------------------
 
   if (payload.startsWith('QTY:')) {
     const raw = payload.slice(4);
     const separator = raw.lastIndexOf(':');
-    const encodedSku = separator >= 0 ? raw.slice(0, separator) : '';
-    const qty = separator >= 0 ? Number(raw.slice(separator + 1)) : 0;
+
+    const encodedSku =
+      separator >= 0 ? raw.slice(0, separator) : '';
+
+    const qty =
+      separator >= 0 ? Number(raw.slice(separator + 1)) : 0;
+
     let sku = '';
 
     try {
@@ -904,54 +1255,81 @@ async function decide({
       index.get(UP(sku)) ||
       buildIndex(peekProducts()).get(UP(sku));
 
-    if (!hit || !Number.isInteger(qty) || qty < 1 || qty > 10) {
+    if (
+      !hit ||
+      !Number.isInteger(qty) ||
+      qty < 1 ||
+      qty > 10
+    ) {
       return {
         text: 'পরিমাণটি বুঝতে পারিনি। আবার সাইজ নির্বাচন করুন।',
-        qr: hit ? quantityPicker(hit.p, hit.v).qr : NO_STOCK_QR,
+        qr: hit
+          ? quantityPicker(hit.p, hit.v).qr
+          : NO_STOCK_QR,
       };
     }
 
-    const freshProduct = await refreshProduct(hit.p);
-    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+    // Always refresh before accepting quantity.
+    const product = await refreshProduct(hit.p);
 
-    const freshVariant = (freshProduct.variants || []).find(
-      (variant) => UP(variant.variantSku) === UP(sku)
+    if (!product) {
+      return { text: T.noStock, qr: NO_STOCK_QR };
+    }
+
+    const variant = (product.variants || []).find(
+      (item) =>
+        UP(item.variantSku) === UP(sku) &&
+        item.active !== false
     );
 
-    if (!freshVariant) {
+    if (!variant) {
       return {
         text: 'দুঃখিত! এই ভ্যারিয়েন্টটি আর পাওয়া যাচ্ছে না।',
-        qr: NO_STOCK_QR,
+        qr: variantPicker(product, getActiveInStockVariants(product)).qr,
       };
     }
 
-    const existing = o.items.find(
+    const existing = order.items.find(
       (item) => UP(item.variantSku) === UP(sku)
     );
-    const alreadyInOrder = existing ? Number(existing.qty) || 0 : 0;
-    const remaining = Number(freshVariant.stock) - alreadyInOrder;
+
+    const alreadyInOrder = existing
+      ? Math.max(0, Number(existing.qty) || 0)
+      : 0;
+
+    const remaining =
+      Math.max(0, Number(variant.stock) || 0) - alreadyInOrder;
 
     if (remaining < qty) {
       return {
-        text: `দুঃখিত! এই সাইজে আর ${Math.max(0, remaining)}টি স্টকে আছে। পরিমাণ আবার বেছে নিন।`,
-        qr: quantityPicker(freshProduct, {
-          ...freshVariant,
+        text:
+          `দুঃখিত! এই সাইজে আর ${Math.max(0, remaining)}টি স্টকে আছে। ` +
+          'পরিমাণ আবার বেছে নিন।',
+        qr: quantityPicker(product, {
+          ...variant,
           stock: Math.max(0, remaining),
         }).qr,
       };
     }
 
-    index.set(UP(freshVariant.variantSku), {
-      p: freshProduct,
-      v: freshVariant,
+    index.set(UP(variant.variantSku), {
+      p: product,
+      v: variant,
     });
 
-    return nextStep(
+    const addedText = addVariant(
       session,
-      index,
-      addVariant(session, freshProduct, freshVariant, qty)
+      product,
+      variant,
+      qty
     );
+
+    return nextStep(session, index, addedText);
   }
+
+  // ------------------------------------------------
+  // CONFIRM ORDER
+  // ------------------------------------------------
 
   if (
     payload === 'CONFIRM_YES' ||
@@ -968,6 +1346,10 @@ async function decide({
     });
   }
 
+  // ------------------------------------------------
+  // ORDER FROM LAST SHOWN PRODUCT
+  // ------------------------------------------------
+
   const orderRequest =
     /(অর্ডার\s*(করতে|করব|দিতে)|নিতে\s*চাই|কিনতে\s*চাই|order\s*(korte|korbo|dibo)|buy\s*it)/i.test(
       String(text)
@@ -975,7 +1357,7 @@ async function decide({
 
   if (
     orderRequest &&
-    !o.items.length &&
+    !order.items.length &&
     Array.isArray(session.lastShownProducts) &&
     session.lastShownProducts.length
   ) {
@@ -987,12 +1369,12 @@ async function decide({
         (item) =>
           (item.sku && lower.includes(String(item.sku).toLowerCase())) ||
           (item.name && lower.includes(String(item.name).toLowerCase()))
-      ) || (shown.length === 1 ? shown[0] : null);
+      ) ||
+      (shown.length === 1 ? shown[0] : null);
 
     if (!selected) {
       return {
         text: 'স্যার, আপনি কোন পণ্যটি নিতে চাচ্ছেন?',
-
         qr: shown.slice(0, 13).map((item) => ({
           title: String(item.name || item.sku).slice(0, 20),
           payload: 'ORDER:' + item.sku,
@@ -1001,87 +1383,132 @@ async function decide({
     }
 
     const cachedProduct =
-      products.find((p) => String(p.sku) === String(selected.sku)) ||
-      peekProducts().find((p) => String(p.sku) === String(selected.sku));
+      products.find((product) =>
+        UP(product.sku) === UP(selected.sku)
+      ) ||
+      peekProducts().find((product) =>
+        UP(product.sku) === UP(selected.sku)
+      );
+
     const selectedProduct = await refreshProduct(cachedProduct);
-    const available = (selectedProduct?.variants || []).filter(
-      (variant) => Number(variant.stock) > 0
-    );
+    const available = getActiveInStockVariants(selectedProduct);
 
     if (selectedProduct && available.length) {
       return variantPicker(selectedProduct, available);
     }
+
+    return {
+      text: T.noStock,
+      qr: NO_STOCK_QR,
+    };
   }
 
-  if (!text && !images.length) {
+  // ------------------------------------------------
+  // EMPTY MESSAGE
+  // ------------------------------------------------
+
+  if (!text && (!Array.isArray(images) || !images.length)) {
     return {
       text: 'মেসেজটি বুঝতে পারিনি 🙏 নিচের অপশন থেকে বেছে নিন।',
       qr: qrMain,
     };
   }
 
+  // ------------------------------------------------
+  // GEMINI RESPONSE
+  // ------------------------------------------------
+
   const ai = await askGemini({
     session,
     products,
     index,
     text,
-    images,
+    images: Array.isArray(images) ? images : [],
   });
 
-  const ex = ai.extract || {};
-  const before = JSON.stringify(o);
+  const extract =
+    ai.extract && typeof ai.extract === 'object'
+      ? ai.extract
+      : {};
 
+  const before = JSON.stringify(order);
   let note = '';
 
-  if (Array.isArray(ex.items) && ex.items.length) {
-    const items = [];
+  // Gemini may only select variants present in the real catalog.
+  if (Array.isArray(extract.items) && extract.items.length) {
+    const safeItems = [];
 
-    for (const item of ex.items) {
+    for (const item of extract.items) {
       const hit = index.get(UP(item.variantSku));
 
-      if (hit) {
-        items.push({
+      if (!hit) continue;
+
+      const qty = Number.parseInt(item.qty, 10);
+
+      if (!Number.isInteger(qty) || qty < 1 || qty > 10) {
+        continue;
+      }
+
+      const existing = safeItems.find(
+        (entry) => UP(entry.variantSku) === UP(hit.v.variantSku)
+      );
+
+      if (existing) {
+        existing.qty += qty;
+      } else {
+        safeItems.push({
           variantSku: hit.v.variantSku,
-          qty: Math.min(
-            Math.max(parseInt(item.qty, 10) || 1, 1),
-            10
-          ),
+          qty,
         });
       }
     }
 
-    if (items.length) {
-      o.items = items;
+    if (safeItems.length) {
+      order.items = safeItems;
     }
   }
 
-  if (ex.name) {
-    o.name = String(ex.name).trim().slice(0, 60);
+  // Customer name.
+  if (extract.name) {
+    order.name = safeText(extract.name, 60);
   }
 
-  if (ex.phone) {
-    const phone = normPhone(ex.phone);
+  // Customer phone validation.
+  if (extract.phone) {
+    const phone = normPhone(extract.phone);
 
     if (PHONE_RE.test(phone)) {
-      o.phone = phone;
+      order.phone = phone;
     } else {
       note =
-        '\n(মোবাইল নম্বর ১১ ডিজিটের হতে হবে, যেমন 01XXXXXXXXX)';
+        '\nমোবাইল নম্বর ১১ ডিজিটের হতে হবে, যেমন 01XXXXXXXXX।';
     }
   }
 
-  if (ex.address) {
-    o.address = String(ex.address).trim().slice(0, 200);
+  // Address.
+  if (extract.address) {
+    order.address = safeText(extract.address, 250);
   }
 
-  if (ex.zone === 'inside' || ex.zone === 'outside') {
-    o.zone = ex.zone;
+  // Delivery zone.
+  if (
+    extract.zone === 'inside' ||
+    extract.zone === 'outside'
+  ) {
+    order.zone = extract.zone;
+  } else {
+    const parsedZone = deliveryZone(text);
+
+    if (parsedZone) {
+      order.zone = parsedZone;
+    }
   }
 
   session.awaitingConfirm = false;
 
-  const reply = String(ai.reply || '').trim().slice(0, 900);
+  const reply = safeText(ai.reply, 900);
 
+  // Explicit human handover only.
   if (ai.intent === 'handover') {
     const explicitHumanRequest =
       /(মানুষের সাথে|প্রতিনিধি|এজেন্ট|কাস্টমার কেয়ার|human|agent|customer care|talk to (a )?person|speak to (a )?human)/i.test(
@@ -1101,40 +1528,52 @@ async function decide({
     }
   }
 
-  const sq = ai.search || {};
+  // ------------------------------------------------
+  // PRODUCT SEARCH
+  // ------------------------------------------------
 
-  const crit = {
+  const searchInput =
+    ai.search && typeof ai.search === 'object'
+      ? ai.search
+      : {};
+
+  const criteria = {
     keywords: (
-      Array.isArray(sq.keywords) ? sq.keywords : []
-    ).slice(0, 8),
+      Array.isArray(searchInput.keywords)
+        ? searchInput.keywords
+        : []
+    )
+      .map((keyword) => safeText(keyword, 60))
+      .filter(Boolean)
+      .slice(0, 8),
 
-    minPrice: num(sq.minPrice),
-    maxPrice: num(sq.maxPrice),
+    minPrice: num(searchInput.minPrice),
+    maxPrice: num(searchInput.maxPrice),
 
-    sort: ['price_low', 'price_high'].includes(sq.sort)
-      ? sq.sort
+    sort: ['price_low', 'price_high'].includes(searchInput.sort)
+      ? searchInput.sort
       : 'best',
   };
 
   if (ai.intent === 'search') {
     tr.begin('search');
 
-    let found = cat.search(products, crit, 6);
-
+    let found = cat.search(products, criteria, 6);
     let lead = reply || 'এগুলো দেখতে পারেন 👇';
 
     if (!found.length) {
       found = cat.search(
         products,
         {
-          keywords: crit.keywords,
+          keywords: criteria.keywords,
           sort: 'price_low',
         },
         3
       );
 
       if (found.length) {
-        lead = 'ঠিক ওই রেঞ্জে মিলছে না 😕 তবে কাছাকাছি কয়েকটি দেখুন 👇';
+        lead =
+          'ঠিক ওই রেঞ্জে মিলছে না 😕 তবে কাছাকাছি কয়েকটি দেখুন 👇';
       } else {
         tr.end('search');
 
@@ -1149,11 +1588,11 @@ async function decide({
     tr.end('search');
 
     session.lastShownProducts = found
-      .map((p) => ({
-        sku: String(p.sku || ''),
-        name: String(p.name || p.title || ''),
+      .map((product) => ({
+        sku: String(product.sku || ''),
+        name: String(product.name || product.title || ''),
       }))
-      .filter((p) => p.sku);
+      .filter((item) => item.sku);
 
     return {
       text: lead,
@@ -1161,41 +1600,52 @@ async function decide({
       cards: found.map(cat.toCard),
     };
   }
+    // ------------------------------------------------
+  // COMPLETE ORDER INFORMATION
+  // ------------------------------------------------
 
-  const ordering = o.items.length > 0 || ai.intent === 'order';
-  const missing = missingOf(o);
+  const ordering =
+    order.items.length > 0 ||
+    ai.intent === 'order' ||
+    orderRequest;
+
+  const missing = missingOf(order);
 
   if (ordering && missing.length) {
+    const nextMissing = missing[0];
+
     return {
-      text: (reply || T.ask[missing[0]]) + note,
-      qr: ORDER_QR,
+      text:
+        (reply || T.ask[nextMissing]) +
+        note,
+      qr: nextMissing === 'zone' ? DELIVERY_QR : ORDER_QR,
     };
   }
 
   if (ordering) {
-    const priced = priceOrder(o, index);
+    // Refresh all order products before showing total.
+    await freshenIndex(order, index);
 
-    if (priced.problems.length) {
+    const priced = priceOrder(order, index);
+
+    if (priced.problems.length || !priced.lines.length) {
+      session.awaitingConfirm = false;
+
       return {
         text:
-          'দুঃখিত: ' +
-          priced.problems.join(', ') +
-          '। কী পরিবর্তন করতে চান?',
+          'দুঃখিত, অর্ডারটি যাচাই করতে সমস্যা হয়েছে:\n' +
+          priced.problems.join('\n') +
+          '\n\nদয়া করে তথ্য ঠিক করুন।',
         qr: ORDER_QR,
       };
     }
 
     session.awaitingConfirm = true;
 
-    return JSON.stringify(o) !== before
-      ? {
-          text: summaryText(o, priced),
-          qr: CONFIRM_QR,
-        }
-      : {
-          text: reply || 'অর্ডারটি কনফার্ম করবেন?',
-          qr: CONFIRM_QR,
-        };
+    return {
+      text: summaryText(order, priced),
+      qr: CONFIRM_QR,
+    };
   }
 
   return {
@@ -1204,17 +1654,26 @@ async function decide({
   };
 }
 
+// --------------------------------------------------
+// MESSENGER DELIVERY
+// --------------------------------------------------
+
 async function deliver(cfg, psid, pageId, result, dry, out) {
   out.reply = result.text;
   out.quickReplies = result.qr || [];
   out.cards = result.cards || [];
+  out.orderId = result.orderId || null;
 
   if (dry) return;
 
-  const mark = () =>
+  const mark = () => {
     recentBot.set(`${pageId}_${psid}`, Date.now());
 
-  mark();
+    if (recentBot.size > 5000) {
+      const firstKey = recentBot.keys().next().value;
+      if (firstKey) recentBot.delete(firstKey);
+    }
+  };
 
   if (out.cards.length) {
     await fb.sendMessage(
@@ -1231,17 +1690,26 @@ async function deliver(cfg, psid, pageId, result, dry, out) {
       out.cards,
       out.quickReplies
     );
-  } else {
-    await fb.sendMessage(
-      cfg.accessToken,
-      psid,
-      result.text,
-      out.quickReplies
-    );
+
+    mark();
+    return;
   }
+
+  await fb.sendMessage(
+    cfg.accessToken,
+    psid,
+    result.text,
+    out.quickReplies
+  );
+
+  mark();
 }
 
-async function handleIncoming(ev) {
+// --------------------------------------------------
+// INCOMING MESSAGE HANDLER
+// --------------------------------------------------
+
+async function handleIncoming(event) {
   const {
     pageId,
     psid,
@@ -1250,9 +1718,15 @@ async function handleIncoming(ev) {
     mid,
     images = [],
     dry = false,
-  } = ev;
+  } = event || {};
 
-  if (mid && isDup(mid)) return null;
+  if (!pageId || !psid) {
+    throw new Error('Facebook Page ID এবং Customer PSID প্রয়োজন।');
+  }
+
+  if (mid && isDup(mid)) {
+    return null;
+  }
 
   const tr = trace.start({
     pageId,
@@ -1268,26 +1742,55 @@ async function handleIncoming(ev) {
   };
 
   let cfg = null;
+  let session = null;
+  let successfullyHandled = false;
 
   try {
     tr.begin('webhook');
     tr.end('webhook');
 
+    // ----------------------------------------------
+    // PAGE CONFIG
+    // ----------------------------------------------
+
     tr.begin('load_page');
 
-    cfg = ev.cfg || (await getPageConfig(pageId));
+    cfg = event.cfg || await getPageConfig(pageId);
 
-    if (!cfg || cfg.active === false) {
+    if (!cfg || cfg.active === false || !cfg.accessToken) {
       tr.end('load_page', false);
       return null;
     }
 
-    const session = await loadSession(pageId, psid);
+    // ----------------------------------------------
+    // LOAD SESSION
+    // ----------------------------------------------
 
-    // পুরোনো transcript load হলেও আর ব্যবহার বা পুনরায় save হবে না।
+    session = await loadSession(pageId, psid);
+
+    if (!session.order || typeof session.order !== 'object') {
+      session.order = blankOrder();
+    }
+
+    if (!Array.isArray(session.order.items)) {
+      session.order.items = [];
+    }
+
+    if (!session.handover) {
+      session.handover = {
+        on: false,
+        at: 0,
+      };
+    }
+
+    // Old transcript is not used.
     delete session.history;
 
     tr.end('load_page');
+
+    // ----------------------------------------------
+    // HUMAN HANDOVER
+    // ----------------------------------------------
 
     if (session.handover.on) {
       const handoverAt = Number(session.handover.at || 0);
@@ -1301,6 +1804,8 @@ async function handleIncoming(ev) {
           return out;
         }
 
+        // Message is intentionally not answered while agent owns chat.
+        successfullyHandled = true;
         return null;
       }
 
@@ -1312,6 +1817,10 @@ async function handleIncoming(ev) {
       await saveSession(pageId, psid, session);
     }
 
+    // ----------------------------------------------
+    // PRODUCT CACHE
+    // ----------------------------------------------
+
     tr.begin('cache');
 
     const active =
@@ -1322,12 +1831,15 @@ async function handleIncoming(ev) {
       sessionActive: active,
     });
 
-    // Session state থাকবে, কিন্তু Message transcript থাকবে না।
     delete session.history;
 
     session.lastActive = Date.now();
 
     tr.end('cache');
+
+    // ----------------------------------------------
+    // TYPING INDICATOR
+    // ----------------------------------------------
 
     tr.begin('typing_on');
 
@@ -1338,6 +1850,10 @@ async function handleIncoming(ev) {
     }
 
     tr.end('typing_on');
+
+    // ----------------------------------------------
+    // DECISION
+    // ----------------------------------------------
 
     tr.begin('gemini');
 
@@ -1355,9 +1871,17 @@ async function handleIncoming(ev) {
 
     tr.end('gemini');
 
-    // শুধু প্রয়োজনীয় Session ও Order State Save হবে।
+    // ----------------------------------------------
+    // SAVE SESSION
+    // ----------------------------------------------
+
     delete session.history;
+
     await saveSession(pageId, psid, session);
+
+    // ----------------------------------------------
+    // SEND RESPONSE
+    // ----------------------------------------------
 
     tr.begin('reply');
 
@@ -1373,34 +1897,71 @@ async function handleIncoming(ev) {
     out.orderId = result.orderId || null;
 
     tr.end('reply');
-  } catch (err) {
-    console.error('[bot]', err.message);
 
-    tr.fail(err);
+    successfullyHandled = true;
 
-    if (err.code === 190 && !dry && pageId) {
+    return out;
+
+  } catch (error) {
+    console.error('[bot] Incoming message failed:', error);
+
+    tr.fail(error);
+
+    if (
+      error.code === 190 &&
+      !dry &&
+      pageId
+    ) {
       markTokenInvalid(pageId).catch(() => {});
     }
 
-    if (cfg) {
-      await deliver(
-        cfg,
-        psid,
-        pageId,
-        {
-          text: T.fallback,
-          qr: [
-            {
-              title: '👨‍💼 প্রতিনিধির সাথে কথা',
-              payload: 'Q_HUMAN',
-            },
-          ],
-        },
-        dry,
-        out
-      ).catch(() => {});
+    // Do not swallow a failed message as successfully processed.
+    if (cfg && !dry) {
+      try {
+        await deliver(
+          cfg,
+          psid,
+          pageId,
+          {
+            text: T.fallback,
+            qr: [
+              {
+                title: '👨‍💼 প্রতিনিধির সাথে কথা',
+                payload: 'Q_HUMAN',
+              },
+            ],
+          },
+          false,
+          out
+        );
+      } catch (sendError) {
+        console.error(
+          '[bot] Fallback message delivery failed:',
+          sendError.message
+        );
+      }
     }
+
+    // Return fallback for test mode.
+    if (dry) {
+      out.reply = T.fallback;
+      out.quickReplies = [
+        {
+          title: '👨‍💼 প্রতিনিধির সাথে কথা',
+          payload: 'Q_HUMAN',
+        },
+      ];
+      return out;
+    }
+
+    return null;
+
   } finally {
+    // Only mark a message duplicate after successful handling.
+    if (successfullyHandled && mid) {
+      rememberMessage(mid);
+    }
+
     tr.begin('typing_off');
 
     if (!dry && cfg?.accessToken) {
@@ -1412,11 +1973,16 @@ async function handleIncoming(ev) {
     tr.end('typing_off');
     tr.finish();
   }
-
-  return out;
 }
 
+// --------------------------------------------------
+// HUMAN HANDOVER DETECTION
+// --------------------------------------------------
+
 async function markHandover(pageId, psid, echo = {}) {
+  if (!pageId || !psid) return;
+
+  // Ignore bot's own messages.
   if (echo.metadata === 'BOT') return;
 
   if (
@@ -1426,6 +1992,7 @@ async function markHandover(pageId, psid, echo = {}) {
     return;
   }
 
+  // Ignore recent bot echo.
   if (
     Date.now() - (recentBot.get(`${pageId}_${psid}`) || 0) <
     6000
@@ -1434,6 +2001,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   const session = await loadSession(pageId, psid);
+
   delete session.history;
 
   session.handover = {
@@ -1443,6 +2011,10 @@ async function markHandover(pageId, psid, echo = {}) {
 
   await saveSession(pageId, psid, session);
 }
+
+// --------------------------------------------------
+// EXPORTS
+// --------------------------------------------------
 
 module.exports = {
   handleIncoming,
