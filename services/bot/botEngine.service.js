@@ -121,7 +121,10 @@ const CONFIRM_QR = [
 const SYSTEM = `Tumi "Nishat Fashion"-er Messenger-e ekjon smart, modern sales assistant.
 Style: shohoj Bangla (customer Banglish/English likhle sei bhashar mix), choto (max 3 line), warm, confident. Dorkare 1-2 ta emoji. Markdown byabohar korbe na.
 
-Shudhu CATALOG-er tothyo bolbe (dam, size, color, stock, product code=sku).
+Shudhu CATALOG-er tothyo bolbe (dam, size, color, product code=sku).
+Stock quantity kokhono customer-ke bolbe na.
+Customer koto ti nite chay shudhu seta jiggesh korbe.
+Stock kom hole shudhu bolbe ei poriman deya sombhob noy.
 Catalog-e na thakle bolo ekjon prothinidhi janabe.
 Kokhono nijer theke dam/stock/offer baniyo na.
 
@@ -333,8 +336,8 @@ function priceOrder(order, index) {
 
     if (stock < qty) {
       problems.push(
-        `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${stock}টি`
-      );
+  `${p.name || p.title} (${labelOf(v)}) — চাওয়া পরিমাণটি বর্তমানে পাওয়া যাচ্ছে না।`
+);
       // Critical: under-stocked item must never enter order total.
       continue;
     }
@@ -574,7 +577,7 @@ function quantityPicker(product, variant) {
     Math.floor(Number(variant.stock) || 0)
   );
 
-  const max = Math.min(stock, 10);
+  const max = 10;
 
   if (!max) {
     return {
@@ -584,7 +587,7 @@ function quantityPicker(product, variant) {
   }
 
   return {
-    text: `${product.name || product.title} (${labelOf(variant)}) — কতটি নিতে চান? স্টকে আছে ${stock}টি।`,
+   text: `${product.name || product.title} (${labelOf(variant)}) — কতটি নিতে চান?`,
     qr: Array.from({ length: max }, (_, index) => {
       const qty = index + 1;
 
@@ -1304,9 +1307,8 @@ async function decide({
 
     if (remaining < qty) {
       return {
-        text:
-          `দুঃখিত! এই সাইজে আর ${Math.max(0, remaining)}টি স্টকে আছে। ` +
-          'পরিমাণ আবার বেছে নিন।',
+     text:
+  'দুঃখিত! এই পরিমাণটি এখন দেওয়া সম্ভব হচ্ছে না। কম পরিমাণ নিতে চান?',
         qr: quantityPicker(product, {
           ...variant,
           stock: Math.max(0, remaining),
