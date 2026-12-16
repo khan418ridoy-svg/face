@@ -1,0 +1,608 @@
+
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Agent Inbox | Nishat Fashion</title>
+
+  <style>
+    :root {
+      --bg: #f4f5f9;
+      --card: #fff;
+      --tx: #1b1f2a;
+      --mut: #6b7280;
+      --bd: #e4e6ee;
+      --pri: #6d28d9;
+      --ok: #16a34a;
+      --err: #dc2626;
+    }
+
+    @media(prefers-color-scheme:dark) {
+      :root {
+        --bg: #0f1117;
+        --card: #181b24;
+        --tx: #e8eaf0;
+        --mut: #9aa1b2;
+        --bd: #2a2f3d;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font: 15px/1.5 system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--tx);
+    }
+
+    header {
+      background: linear-gradient(90deg,#6d28d9,#a855f7);
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+    }
+
+    header .right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    main {
+      max-width: 1100px;
+      margin: auto;
+      padding: 16px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--bd);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    h2 {
+      font-size: 17px;
+      margin: 0 0 12px;
+    }
+
+    input, button {
+      font: inherit;
+      padding: 10px 13px;
+      border-radius: 9px;
+    }
+
+    input {
+      border: 1px solid var(--bd);
+      background: var(--card);
+      color: var(--tx);
+      width: 100%;
+    }
+
+    button {
+      cursor: pointer;
+      border: 0;
+      background: var(--pri);
+      color: #fff;
+    }
+
+    button:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    button.ghost {
+      background: transparent;
+      border: 1px solid var(--bd);
+      color: var(--tx);
+    }
+
+    button.success {
+      background: var(--ok);
+    }
+
+    .login {
+      max-width: 390px;
+      margin: 12vh auto;
+      display: grid;
+      gap: 12px;
+    }
+
+    .login h2 {
+      margin: 0;
+    }
+
+    .mut {
+      color: var(--mut);
+      font-size: 13px;
+    }
+
+    .err {
+      color: var(--err);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
+      gap: 10px;
+    }
+
+    .stat {
+      padding: 14px;
+      border: 1px solid var(--bd);
+      border-radius: 11px;
+    }
+
+    .stat b {
+      display: block;
+      font-size: 25px;
+    }
+
+    .conversation-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .conversation {
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .conversation-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .ids {
+      display: grid;
+      gap: 5px;
+      overflow-wrap: anywhere;
+    }
+
+    .status {
+      display: inline-block;
+      padding: 4px 10px;
+      border: 1px solid var(--ok);
+      color: var(--ok);
+      border-radius: 20px;
+      font-size: 12px;
+    }
+
+    .empty {
+      text-align: center;
+      padding: 35px 12px;
+      color: var(--mut);
+    }
+
+    .message {
+      padding: 10px 12px;
+      border-radius: 9px;
+      background: var(--bg);
+      font-size: 13px;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ADMIN LOGIN -->
+
+  <div id="login" class="card login" hidden>
+    <h2>🔐 Agent Inbox Login</h2>
+
+    <input
+      id="email"
+      type="email"
+      placeholder="Admin Email"
+      autocomplete="username"
+    >
+
+    <input
+      id="password"
+      type="password"
+      placeholder="Password"
+      autocomplete="current-password"
+    >
+
+    <button id="loginBtn">লগইন</button>
+
+    <p id="loginError" class="mut err"></p>
+  </div>
+
+  <!-- AGENT DASHBOARD -->
+
+  <div id="app" hidden>
+
+    <header>
+      <h1>👨‍💼 Nishat Fashion — Agent Inbox</h1>
+
+      <div class="right">
+        <span id="userEmail" class="mut" style="color:#fff"></span>
+        <button id="logoutBtn" class="ghost">
+          Logout
+        </button>
+      </div>
+    </header>
+
+    <main>
+
+      <section class="card">
+        <div class="toolbar">
+          <div>
+            <h2>Customer Handover</h2>
+            <div class="mut">
+              যেসব কাস্টমারের জন্য AI আপাতত বন্ধ আছে।
+            </div>
+          </div>
+
+          <button id="refreshBtn" class="ghost">
+            ↻ Refresh
+          </button>
+        </div>
+      </section>
+
+      <section class="stats">
+        <div class="stat">
+          <span class="mut">মোট Handover</span>
+          <b id="totalCount">0</b>
+        </div>
+
+        <div class="stat">
+          <span class="mut">AI Pause</span>
+          <b id="pausedCount">0</b>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="toolbar">
+          <h2>📥 অপেক্ষমাণ কাস্টমার</h2>
+          <span id="lastUpdated" class="mut"></span>
+        </div>
+
+        <div id="statusMessage" class="message" hidden></div>
+
+        <div id="conversations" class="conversation-list">
+          <div class="empty">তথ্য লোড হচ্ছে...</div>
+        </div>
+      </section>
+
+      <p class="mut">
+        AI পুনরায় চালু করার আগে Agent-এর কথোপকথন শেষ করুন।
+        Agent-এর পাঠানো মেসেজ AI নিজে থেকে চালু করবে না।
+      </p>
+
+    </main>
+  </div>
+
+  <script src="/config.js"></script>
+
+  <script type="module">
+
+    import {
+      initializeApp
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+    const CFG = window.APP_CONFIG || {};
+
+    const $ = (selector) =>
+      document.querySelector(selector);
+
+    const app = initializeApp(CFG.firebase);
+    const auth = getAuth(app);
+
+    let refreshTimer = null;
+    let loading = false;
+
+    // --------------------------------------------------
+    // API HELPER
+    // --------------------------------------------------
+
+    async function api(path, body = null, method = null) {
+      if (!auth.currentUser) {
+        throw new Error('আগে Admin Login করুন।');
+      }
+
+      const token = await auth.currentUser.getIdToken();
+
+      const response = await fetch(path, {
+        method: method || (body ? 'POST' : 'GET'),
+
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+
+        body: body ? JSON.stringify(body) : undefined
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || `HTTP ${response.status}`
+        );
+      }
+
+      return result;
+    }
+
+    // --------------------------------------------------
+    // LOGIN
+    // --------------------------------------------------
+
+    $('#loginBtn').onclick = async () => {
+      $('#loginError').textContent = '';
+
+      try {
+        await signInWithEmailAndPassword(
+          auth,
+          $('#email').value.trim(),
+          $('#password').value
+        );
+
+      } catch (error) {
+        $('#loginError').textContent =
+          'Login failed: ' + error.message;
+      }
+    };
+
+    $('#logoutBtn').onclick = () => {
+      signOut(auth);
+    };
+
+    onAuthStateChanged(auth, (user) => {
+      $('#login').hidden = !!user;
+      $('#app').hidden = !user;
+
+      clearInterval(refreshTimer);
+
+      if (user) {
+        $('#userEmail').textContent = user.email;
+
+        loadConversations();
+
+        refreshTimer = setInterval(
+          loadConversations,
+          5000
+        );
+      }
+    });
+
+    // --------------------------------------------------
+    // HELPERS
+    // --------------------------------------------------
+
+    function formatDate(timestamp) {
+      if (!timestamp) return 'সময় পাওয়া যায়নি';
+
+      return new Date(timestamp).toLocaleString('bn-BD');
+    }
+
+    function duration(timestamp) {
+      if (!timestamp) return 'অজানা';
+
+      const seconds = Math.max(
+        0,
+        Math.floor((Date.now() - timestamp) / 1000)
+      );
+
+      const hours = Math.floor(seconds / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+
+      if (hours > 0) {
+        return `${hours} ঘণ্টা ${minutes} মিনিট`;
+      }
+
+      return `${minutes} মিনিট`;
+    }
+
+    function showStatus(message, isError = false) {
+      const box = $('#statusMessage');
+
+      box.hidden = !message;
+      box.textContent = message || '';
+      box.className = 'message' + (isError ? ' err' : '');
+    }
+
+    // --------------------------------------------------
+    // CREATE CONVERSATION CARD
+    // --------------------------------------------------
+
+    function conversationCard(item) {
+      const card = document.createElement('article');
+
+      card.className = 'conversation';
+
+      const top = document.createElement('div');
+      top.className = 'conversation-top';
+
+      const ids = document.createElement('div');
+      ids.className = 'ids';
+
+      const page = document.createElement('strong');
+      page.textContent = 'Facebook Page: ' + item.pageId;
+
+      const customer = document.createElement('span');
+      customer.textContent = 'Customer ID: ' + item.psid;
+
+      const handover = document.createElement('span');
+      handover.className = 'mut';
+      handover.textContent =
+        'Handover: ' + formatDate(item.handoverAt);
+
+      const elapsed = document.createElement('span');
+      elapsed.className = 'mut';
+      elapsed.textContent =
+        'অপেক্ষার সময়: ' + duration(item.handoverAt);
+
+      ids.append(page, customer, handover, elapsed);
+
+      const badge = document.createElement('span');
+      badge.className = 'status';
+      badge.textContent = 'AI PAUSED';
+
+      top.append(ids, badge);
+
+      const actions = document.createElement('div');
+      actions.className = 'toolbar';
+
+      const button = document.createElement('button');
+      button.className = 'success';
+      button.textContent = '🤖 AI চালু করুন';
+
+      button.onclick = async () => {
+        const confirmed = confirm(
+          'এই কাস্টমারের জন্য AI আবার চালু করবেন?'
+        );
+
+        if (!confirmed) return;
+
+        button.disabled = true;
+        button.textContent = 'চালু হচ্ছে...';
+
+        try {
+          await api(
+            `/api/agent/conversations/${encodeURIComponent(item.pageId)}/${encodeURIComponent(item.psid)}/resume`,
+            {},
+            'POST'
+          );
+
+          showStatus(
+            '✔ AI চালু হয়েছে। কাস্টমার পরবর্তী মেসেজ দিলে Bot উত্তর দেবে।'
+          );
+
+          await loadConversations();
+
+        } catch (error) {
+          showStatus(
+            'AI চালু করা যায়নি: ' + error.message,
+            true
+          );
+
+          button.disabled = false;
+          button.textContent = '🤖 AI চালু করুন';
+        }
+      };
+
+      actions.append(button);
+
+      card.append(top, actions);
+
+      return card;
+    }
+
+    // --------------------------------------------------
+    // LOAD HANDOVER CONVERSATIONS
+    // --------------------------------------------------
+
+    async function loadConversations() {
+      if (!auth.currentUser || loading) return;
+
+      loading = true;
+
+      $('#refreshBtn').disabled = true;
+
+      try {
+        const result = await api(
+          '/api/agent/conversations'
+        );
+
+        const conversations = Array.isArray(
+          result.conversations
+        )
+          ? result.conversations
+          : [];
+
+        const box = $('#conversations');
+
+        box.replaceChildren();
+
+        $('#totalCount').textContent =
+          String(conversations.length);
+
+        $('#pausedCount').textContent =
+          String(conversations.length);
+
+        if (!conversations.length) {
+          const empty = document.createElement('div');
+
+          empty.className = 'empty';
+          empty.textContent =
+            '🎉 বর্তমানে কোনো Customer Handover অপেক্ষমাণ নেই।';
+
+          box.append(empty);
+
+        } else {
+          conversations.forEach((item) => {
+            box.append(conversationCard(item));
+          });
+        }
+
+        $('#lastUpdated').textContent =
+          'সর্বশেষ আপডেট: ' +
+          new Date().toLocaleTimeString('bn-BD');
+
+      } catch (error) {
+        showStatus(
+          'Inbox লোড করা যায়নি: ' + error.message,
+          true
+        );
+
+      } finally {
+        loading = false;
+        $('#refreshBtn').disabled = false;
+      }
+    }
+
+    // --------------------------------------------------
+    // MANUAL REFRESH
+    // --------------------------------------------------
+
+    $('#refreshBtn').onclick = () => {
+      loadConversations();
+    };
+
+  </script>
+
+</body>
+</html>
