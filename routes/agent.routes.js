@@ -18,11 +18,10 @@ const {
 } = require('../services/bot/session.service');
 
 const {
-  saveMessage,
   listConversations,
   getMessages,
-  markConversationRead,
-} = require('../services/agent/agentChat.service');
+  clearCache,
+} = require('../services/agent/facebookInbox.service');
 
 // --------------------------------------------------
 // ADMIN AUTHENTICATION
@@ -46,7 +45,7 @@ router.use(async (req, res, next) => {
     process.env.ADMIN_EMAILS || ''
   )
     .split(',')
-    .map((email) => email.trim().toLowerCase())
+    .map(email => email.trim().toLowerCase())
     .filter(Boolean);
 
   if (!allowedEmails.length) {
@@ -73,7 +72,8 @@ router.use(async (req, res, next) => {
     }
 
     req.user = decoded;
-    next();
+
+    return next();
 
   } catch (error) {
     return res.status(401).json({
@@ -90,7 +90,7 @@ router.use(async (req, res, next) => {
 function validateId(value, label) {
   const id = String(value || '').trim();
 
-  if (!id || id.length > 200) {
+  if (!id || id.length > 200 || id.includes('/')) {
     throw new Error(`${label} সঠিক নয়।`);
   }
 
@@ -98,48 +98,61 @@ function validateId(value, label) {
 }
 
 function handleError(res, error) {
-  console.error('[AGENT API]', error.message);
+  console.error('[AGENT API]', error);
 
-  return res.status(400).json({
+  return res.status(
+    error.status || 400
+  ).json({
     success: false,
     error: error.message || 'Request ব্যর্থ হয়েছে।',
+    code: error.code || null,
   });
 }
 
 // --------------------------------------------------
-// GET CONVERSATIONS WITH REAL AI STATUS
+// GET FACEBOOK CONVERSATIONS
 // --------------------------------------------------
 
 router.get('/conversations', async (req, res) => {
   try {
-    const pageId = req.query.pageId
-      ? validateId(req.query.pageId, 'Page ID')
-      : '';
-
-    const limit = Math.min(
-      Math.max(Number(req.query.limit) || 100, 1),
-      200
+    const pageId = validateId(
+      req.query.pageId,
+      'Page ID'
     );
 
-    const conversations = await listConversations({
+    const limit = Math.min(
+      Math.max(Number(req.query.limit) || 50, 1),
+      100
+    );
+
+    const result = await listConversations({
       pageId,
       limit,
+      forceRefresh: req.query.refresh === 'true',
     });
 
-    // প্রতিটি Customer-এর botSessions থেকে AI Status আনুন।
+    const conversations = Array.isArray(
+      result.conversations
+    )
+      ? result.conversations
+      : [];
+
+    // AI handover status Firestore session থেকে আসবে।
+    // Conversation ও message history Facebook থেকেই আসবে।
+
     const enriched = await Promise.all(
-      conversations.map(async (item) => {
+      conversations.map(async item => {
         const session = await loadSession(
           item.pageId,
           item.psid
         );
 
         const handoverAt = Number(
-          session.handover?.at || 0
+          session?.handover?.at || 0
         );
 
         const stillPaused =
-          session.handover?.on === true &&
+          session?.handover?.on === true &&
           handoverAt > 0 &&
           Date.now() - handoverAt < HANDOVER_TTL_MS;
 
@@ -152,6 +165,7 @@ router.get('/conversations', async (req, res) => {
           },
 
           handoverAt: stillPaused ? handoverAt : 0,
+
           aiPaused: stillPaused,
         };
       })
@@ -159,8 +173,11 @@ router.get('/conversations', async (req, res) => {
 
     return res.json({
       success: true,
+      source: 'facebook',
       conversations: enriched,
       total: enriched.length,
+      hasMore: result.hasMore || false,
+      nextCursor: result.nextCursor || null,
     });
 
   } catch (error) {
@@ -169,7 +186,7 @@ router.get('/conversations', async (req, res) => {
 });
 
 // --------------------------------------------------
-// GET CUSTOMER MESSAGE HISTORY
+// GET CUSTOMER MESSAGES DIRECTLY FROM FACEBOOK
 // --------------------------------------------------
 
 router.get(
@@ -187,11 +204,11 @@ router.get(
       );
 
       const limit = Math.min(
-        Math.max(Number(req.query.limit) || 100, 1),
-        200
+        Math.max(Number(req.query.limit) || 50, 1),
+        100
       );
 
-      const messages = await getMessages({
+      const result = await getMessages({
         pageId,
         psid,
         limit,
@@ -199,8 +216,12 @@ router.get(
 
       return res.json({
         success: true,
-        messages,
-        total: messages.length,
+        source: 'facebook',
+        pageId,
+        psid,
+        conversationId: result.conversationId || null,
+        messages: result.messages || [],
+        total: result.total || 0,
       });
 
     } catch (error) {
@@ -213,25 +234,20 @@ router.get(
 // MARK CONVERSATION AS READ
 // --------------------------------------------------
 
+// পুরোনো Firestore unread counter আর ব্যবহার করা হচ্ছে না.
+// Facebook conversation data-তে এখানে কোনো Firestore write নেই.
+
 router.post(
   '/conversations/:pageId/:psid/read',
   async (req, res) => {
     try {
-      const pageId = validateId(
-        req.params.pageId,
-        'Page ID'
-      );
-
-      const psid = validateId(
-        req.params.psid,
-        'Customer ID'
-      );
-
-      await markConversationRead(pageId, psid);
+      validateId(req.params.pageId, 'Page ID');
+      validateId(req.params.psid, 'Customer ID');
 
       return res.json({
         success: true,
-        message: 'Conversation read হিসেবে চিহ্নিত হয়েছে।',
+        source: 'facebook',
+        message: 'Read request গ্রহণ করা হয়েছে।',
       });
 
     } catch (error) {
@@ -300,19 +316,24 @@ router.post(
 
       const response = await fetch(url.toString(), {
         method: 'POST',
+
         headers: {
           'Content-Type': 'application/json',
         },
+
         body: JSON.stringify({
           recipient: {
             id: psid,
           },
+
           messaging_type: 'RESPONSE',
+
           message: {
             text: messageText,
             metadata: 'AGENT',
           },
         }),
+
         signal: AbortSignal.timeout(12000),
       });
 
@@ -321,38 +342,45 @@ router.post(
         .catch(() => ({}));
 
       if (!response.ok || result.error) {
-        throw new Error(
+        const error = new Error(
           result.error?.message ||
           `Facebook message send failed: ${response.status}`
         );
+
+        error.status = response.status;
+        error.code = result.error?.code;
+
+        throw error;
       }
 
       const messageId = String(
         result.message_id || ''
       );
 
-      await saveMessage({
-        pageId,
-        psid,
-        messageId,
-        direction: 'outbound',
-        senderType: 'agent',
-        text: messageText,
-        agentId: req.user?.uid || req.user?.email || '',
-      });
+      // নতুন reply-এর পর conversation cache clear।
+      // Message Firestore-এ save করা হচ্ছে না।
+      clearCache(pageId);
 
-      // Agent reply দিলে AI Pause থাকবে।
-      const session = await loadSession(pageId, psid);
+      // Agent reply দিলে AI handover চালু থাকবে।
+      const session = await loadSession(
+        pageId,
+        psid
+      );
 
       session.handover = {
         on: true,
         at: Date.now(),
       };
 
-      await saveSession(pageId, psid, session);
+      await saveSession(
+        pageId,
+        psid,
+        session
+      );
 
       return res.json({
         success: true,
+        source: 'facebook',
         message: 'Reply সফলভাবে পাঠানো হয়েছে।',
         messageId,
         aiPaused: true,
