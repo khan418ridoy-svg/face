@@ -17,7 +17,7 @@ const CACHE_TTL = Math.max(
   )
 );
 
-// postId -> { data, expiresAt }
+// pageId:postId -> { data, expiresAt }
 const cache = new Map();
 
 // --------------------------------------------------
@@ -27,11 +27,7 @@ const cache = new Map();
 function normalizePostId(value) {
   const id = String(value || '').trim();
 
-  if (
-    !id ||
-    id.length > 200 ||
-    id.includes('/')
-  ) {
+  if (!id || id.length > 200 || id.includes('/')) {
     return '';
   }
 
@@ -39,7 +35,28 @@ function normalizePostId(value) {
 }
 
 function normalizePageId(value) {
-  return String(value || '').trim();
+  const id = String(value || '').trim();
+
+  if (!id || id.length > 200 || id.includes('/')) {
+    return '';
+  }
+
+  return id;
+}
+
+function makeDocumentId(pageId, postId) {
+  const page = normalizePageId(pageId);
+  const post = normalizePostId(postId);
+
+  if (!page || !post) return '';
+
+  return `teo-${page}_${post}`;
+}
+
+function makeCacheKey(postId, pageId = '') {
+  return pageId
+    ? `${pageId}:${postId}`
+    : String(postId);
 }
 
 function normalizeMapping(postId, data = {}) {
@@ -52,8 +69,8 @@ function normalizeMapping(postId, data = {}) {
   };
 }
 
-function setCache(postId, data) {
-  cache.set(postId, {
+function setCache(postId, pageId, data) {
+  cache.set(makeCacheKey(postId, pageId), {
     data,
     expiresAt: Date.now() + CACHE_TTL,
   });
@@ -61,13 +78,13 @@ function setCache(postId, data) {
   return data;
 }
 
-function getCache(postId) {
-  const item = cache.get(postId);
+function getCache(postId, pageId = '') {
+  const item = cache.get(makeCacheKey(postId, pageId));
 
   if (!item) return undefined;
 
   if (Date.now() >= item.expiresAt) {
-    cache.delete(postId);
+    cache.delete(makeCacheKey(postId, pageId));
     return undefined;
   }
 
@@ -80,62 +97,67 @@ function getCache(postId) {
 
 async function getMapping(postId, pageId = '') {
   const id = normalizePostId(postId);
+  const page = normalizePageId(pageId);
 
   if (!id) return null;
 
-  const requestedPageId = normalizePageId(pageId);
-
-  // Cache hit: Firestore Read হবে না।
-  const cached = getCache(id);
+  const cached = getCache(id, page);
 
   if (cached !== undefined) {
-    if (!cached) return null;
-
-    if (
-      requestedPageId &&
-      cached.pageId !== requestedPageId
-    ) {
-      return null;
-    }
-
     return cached;
   }
 
-  // Cache miss: সরাসরি Document Read।
-  const ref = db
-    .collection(COLLECTION)
-    .doc(id);
+  let snap = null;
 
-  const snap = await ref.get();
+  // নতুন Format:
+  // facebookProductPosts/teo-{pageId}_{postId}
+  if (page) {
+    const newDocumentId = makeDocumentId(page, id);
+
+    snap = await db
+      .collection(COLLECTION)
+      .doc(newDocumentId)
+      .get();
+  }
+
+  // পুরোনো Format:
+  // facebookProductPosts/{postId}
+  if (!snap || !snap.exists) {
+    snap = await db
+      .collection(COLLECTION)
+      .doc(id)
+      .get();
+  }
 
   if (!snap.exists) {
-    setCache(id, null);
+    setCache(id, page, null);
     return null;
   }
 
-  const mapping = normalizeMapping(
-    id,
-    snap.data()
-  );
+  const mapping = normalizeMapping(id, snap.data());
 
   if (
     !mapping.active ||
     !mapping.pageId ||
     !mapping.productId
   ) {
-    setCache(id, null);
+    setCache(id, page, null);
     return null;
   }
 
-  if (
-    requestedPageId &&
-    mapping.pageId !== requestedPageId
-  ) {
-    setCache(id, null);
+  if (page && mapping.pageId !== page) {
+    setCache(id, page, null);
     return null;
   }
 
-  return setCache(id, mapping);
+  setCache(id, page, mapping);
+
+  // Page ID না দিয়ে lookup হলে page-specific cache-ও তৈরি।
+  if (!page) {
+    setCache(id, mapping.pageId, mapping);
+  }
+
+  return mapping;
 }
 
 // --------------------------------------------------
@@ -165,12 +187,12 @@ async function saveMapping({
     throw new Error('Product ID প্রয়োজন।');
   }
 
+  const documentId = makeDocumentId(page, id);
+
   const ref = db
     .collection(COLLECTION)
-    .doc(id);
+    .doc(documentId);
 
-  // Admin-এর Save/Update action-এ একবার Read।
-  // Comment আসার সময় এই Read হবে না।
   const existing = await ref.get();
 
   const now = Date.now();
@@ -193,39 +215,69 @@ async function saveMapping({
 
   setCache(
     id,
+    page,
     mapping.active ? mapping : null
   );
 
-  return mapping;
+  // Legacy lookup cache-এ নতুন mapping রাখছি না।
+  cache.delete(makeCacheKey(id));
+
+  return {
+    ...mapping,
+    documentId,
+  };
 }
 
 // --------------------------------------------------
 // DISABLE MAPPING
 // --------------------------------------------------
 
-async function disableMapping(postId) {
+async function disableMapping(postId, pageId = '') {
   const id = normalizePostId(postId);
+  const page = normalizePageId(pageId);
 
   if (!id) {
     throw new Error('Valid Facebook Post ID প্রয়োজন।');
   }
 
-  await db
-    .collection(COLLECTION)
-    .doc(id)
-    .set(
-      {
-        active: false,
-        updatedAt: Date.now(),
-      },
-      { merge: true }
-    );
+  let ref;
 
-  setCache(id, null);
+  if (page) {
+    ref = db
+      .collection(COLLECTION)
+      .doc(makeDocumentId(page, id));
+  } else {
+    ref = db
+      .collection(COLLECTION)
+      .doc(id);
+  }
+
+  const snap = await ref.get();
+
+  if (!snap.exists && !page) {
+    throw new Error(
+      'Mapping পাওয়া যায়নি। নতুন Mapping বন্ধ করতে Page ID-ও পাঠান।'
+    );
+  }
+
+  await ref.set(
+    {
+      active: false,
+      updatedAt: Date.now(),
+    },
+    { merge: true }
+  );
+
+  if (page) {
+    setCache(id, page, null);
+  } else {
+    cache.delete(makeCacheKey(id));
+  }
 
   return {
     success: true,
     postId: id,
+    pageId: page,
     active: false,
   };
 }
@@ -234,23 +286,30 @@ async function disableMapping(postId) {
 // DELETE MAPPING
 // --------------------------------------------------
 
-async function deleteMapping(postId) {
+async function deleteMapping(postId, pageId = '') {
   const id = normalizePostId(postId);
+  const page = normalizePageId(pageId);
 
   if (!id) {
     throw new Error('Valid Facebook Post ID প্রয়োজন।');
   }
 
-  await db
-    .collection(COLLECTION)
-    .doc(id)
-    .delete();
+  const ref = page
+    ? db.collection(COLLECTION).doc(makeDocumentId(page, id))
+    : db.collection(COLLECTION).doc(id);
 
-  cache.delete(id);
+  await ref.delete();
+
+  if (page) {
+    cache.delete(makeCacheKey(id, page));
+  } else {
+    cache.delete(makeCacheKey(id));
+  }
 
   return {
     success: true,
     postId: id,
+    pageId: page,
   };
 }
 
@@ -258,9 +317,18 @@ async function deleteMapping(postId) {
 // CACHE MANAGEMENT
 // --------------------------------------------------
 
-function clearCache(postId) {
+function clearCache(postId, pageId = '') {
+  if (postId && pageId) {
+    cache.delete(makeCacheKey(
+      normalizePostId(postId),
+      normalizePageId(pageId)
+    ));
+
+    return;
+  }
+
   if (postId) {
-    cache.delete(normalizePostId(postId));
+    cache.delete(makeCacheKey(normalizePostId(postId)));
     return;
   }
 
@@ -270,9 +338,9 @@ function clearCache(postId) {
 function cacheInfo() {
   let activeEntries = 0;
 
-  for (const [id, item] of cache.entries()) {
+  for (const [key, item] of cache.entries()) {
     if (Date.now() >= item.expiresAt) {
-      cache.delete(id);
+      cache.delete(key);
     } else {
       activeEntries++;
     }
@@ -280,6 +348,7 @@ function cacheInfo() {
 
   return {
     collection: COLLECTION,
+    documentIdFormat: 'teo-{pageId}_{postId}',
     ttlMs: CACHE_TTL,
     cachedPosts: activeEntries,
   };
