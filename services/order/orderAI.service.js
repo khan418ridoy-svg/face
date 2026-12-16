@@ -1,679 +1,56 @@
 
+'use strict';
+
 /**
  * services/order/orderAI.service.js
  *
  * Nishat Fashion - Order AI
  *
- * FEATURES:
- * - GEMINI_MODEL first priority
- * - GEMINI_MODELS second priority
- * - Auto discover all available Gemini models
- * - Validate all API keys before use
- * - Skip invalid API keys
- * - API key rotation
- * - Retry next model on failure
- * - Continue until valid Order JSON
- * - Stop immediately after success
- * - Supports text and screenshots
- * - Never sends private product cost
+ * Responsibilities:
+ * - Extract customer order information
+ * - Match products from supplied catalog
+ * - Normalize Order JSON
+ * - Verify variant SKU on server
+ * - Verify stock and selling price
+ * - Create order draft
+ * - Save order to Firestore
  *
- * Node 18+
+ * Gemini transport:
+ * services/ai/gemini.service.js
  *
- * .env:
- *
- * GEMINI_API_KEYS=key1,key2,key3
- * GEMINI_MODEL=gemini-3.5-flash-lite
- * GEMINI_MODELS=gemini-flash-lite-latest,gemini-3.8-flash
+ * IMPORTANT:
+ * - Never send private cost price to Gemini.
+ * - Never trust AI-generated SKU or price.
+ * - Always verify product variants on server.
  */
 
-const BASE = 'https://generativelanguage.googleapis.com/v1beta';
-
-const MODEL_TTL = 60 * 60 * 1000;
-const KEY_TIMEOUT = 10000;
-const MODEL_TIMEOUT = 15000;
-const REQUEST_TIMEOUT = 30000;
-
-const SOURCES = ['facebook', 'whatsapp', 'tiktok'];
-
-const SKIP_MODELS =
-  /embed|aqa|imagen|tts|image|live|audio|robotics|computer-use|veo|learnlm|gemma|transcribe/i;
-
-let modelCache = {
-  list: [],
-  at: 0
-};
-
-let keyCursor = 0;
+const gemini = require('../ai/gemini.service');
 
 // --------------------------------------------------
-// API KEYS
+// CONFIGURATION
 // --------------------------------------------------
 
-function getKeys() {
-  const configured =
-    process.env.GEMINI_API_KEYS ||
-    process.env.GEMINI_API_KEY ||
-    '';
-
-  return [
-    ...new Set(
-      configured
-        .split(',')
-        .map(key => key.trim())
-        .filter(Boolean)
-    )
-  ];
-}
-
-// --------------------------------------------------
-// MODEL PRIORITY
-// --------------------------------------------------
-
-function normalizeModel(name) {
-  return String(name || '')
-    .trim()
-    .replace(/^models\//i, '');
-}
-
-function getPreferredModels() {
-  const values = [
-    process.env.GEMINI_MODEL || '',
-    process.env.GEMINI_MODELS || ''
-  ];
-
-  return [
-    ...new Set(
-      values
-        .flatMap(value => value.split(','))
-        .map(normalizeModel)
-        .filter(Boolean)
-    )
-  ];
-}
-
-function modelRank(name) {
-  let rank = /flash-lite/i.test(name)
-    ? 1
-    : /flash/i.test(name)
-      ? 0
-      : 2;
-
-  if (/preview|exp/i.test(name)) {
-    rank += 3;
-  }
-
-  return rank;
-}
-
-// --------------------------------------------------
-// ERROR HELPERS
-// --------------------------------------------------
-
-function isInvalidApiKey(status, body) {
-  if (status !== 400 && status !== 403) {
-    return false;
-  }
-
-  return /API_KEY_INVALID|API key not valid|API key is invalid/i.test(
-    String(body || '')
-  );
-}
-
-async function responseError(response) {
-  const body = await response.text().catch(() => '');
-
-  return {
-    status: response.status,
-    body: body.slice(0, 1200)
-  };
-}
-
-// --------------------------------------------------
-// VALIDATE API KEYS
-// --------------------------------------------------
-
-async function validateApiKeys(keys) {
-  const validKeys = [];
-  const invalidKeys = [];
-
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-
-    try {
-      const response = await fetch(
-        `${BASE}/models?pageSize=1&key=${encodeURIComponent(key)}`,
-        {
-          signal: AbortSignal.timeout(KEY_TIMEOUT)
-        }
-      );
-
-      if (response.ok) {
-        validKeys.push(key);
-
-        console.log(
-          `[Order AI] API Key #${i + 1}: VALID`
-        );
-
-        continue;
-      }
-
-      const error = await responseError(response);
-
-      if (isInvalidApiKey(error.status, error.body)) {
-        invalidKeys.push(i + 1);
-
-        console.error(
-          `[Order AI] API Key #${i + 1}: INVALID - skipped`
-        );
-
-        continue;
-      }
-
-      // Other API errors do not automatically mean
-      // the key itself is invalid.
-      validKeys.push(key);
-
-      console.warn(
-        `[Order AI] API Key #${i + 1}: validation warning HTTP ${error.status}`
-      );
-
-    } catch (error) {
-      // Network/timeout: keep key and let generation try it.
-      validKeys.push(key);
-
-      console.warn(
-        `[Order AI] API Key #${i + 1}: validation unavailable - ${error.message}`
-      );
-    }
-  }
-
-  return {
-    validKeys,
-    invalidKeys
-  };
-}
-
-// --------------------------------------------------
-// FETCH MODELS
-// --------------------------------------------------
-
-async function fetchModelsForKey(key) {
-  const models = [];
-  let pageToken = '';
-
-  for (let page = 0; page < 10; page++) {
-    try {
-      const params = new URLSearchParams({
-        pageSize: '200',
-        key
-      });
-
-      if (pageToken) {
-        params.set('pageToken', pageToken);
-      }
-
-      const response = await fetch(
-        `${BASE}/models?${params.toString()}`,
-        {
-          signal: AbortSignal.timeout(MODEL_TIMEOUT)
-        }
-      );
-
-      if (!response.ok) {
-        console.warn(
-          `[Order AI] Model discovery HTTP ${response.status}`
-        );
-
-        break;
-      }
-
-      const data = await response.json();
-
-      for (const model of data.models || []) {
-        const name = normalizeModel(model.name);
-
-        const methods =
-          model.supportedGenerationMethods || [];
-
-        if (!/^gemini/i.test(name)) continue;
-
-        if (!methods.includes('generateContent')) continue;
-
-        if (SKIP_MODELS.test(name)) continue;
-
-        models.push(name);
-      }
-
-      pageToken = data.nextPageToken || '';
-
-      if (!pageToken) break;
-
-    } catch (error) {
-      console.error(
-        `[Order AI] Model discovery failed: ${error.message}`
-      );
-
-      break;
-    }
-  }
-
-  return models;
-}
-
-// --------------------------------------------------
-// LOAD ALL AVAILABLE MODELS
-// --------------------------------------------------
-
-async function loadModels(keys, forceRefresh = false) {
-  if (
-    !forceRefresh &&
-    modelCache.list.length &&
-    Date.now() - modelCache.at < MODEL_TTL
-  ) {
-    return modelCache.list;
-  }
-
-  const discovered = new Set();
-
-  for (const key of keys) {
-    const models = await fetchModelsForKey(key);
-
-    for (const model of models) {
-      discovered.add(model);
-    }
-  }
-
-  const list = [...discovered].sort(
-    (a, b) =>
-      modelRank(a) - modelRank(b) ||
-      b.localeCompare(a)
-  );
-
-  if (list.length) {
-    modelCache = {
-      list,
-      at: Date.now()
-    };
-
-    console.log(
-      `[Order AI] Discovered ${list.length} usable models`
-    );
-
-    return list;
-  }
-
-  return modelCache.list;
-}
-
-// --------------------------------------------------
-// BUILD FINAL MODEL LIST
-// --------------------------------------------------
-
-function buildModelList(discovered) {
-  const preferred = getPreferredModels();
-
-  const models = [
-    ...preferred,
-    ...discovered
-  ];
-
-  return [
-    ...new Set(
-      models
-        .map(normalizeModel)
-        .filter(Boolean)
-    )
-  ];
-}
-
-// --------------------------------------------------
-// JSON EXTRACTION
-// --------------------------------------------------
-
-function extractJSON(text) {
-  if (!text || !String(text).trim()) {
-    throw new Error('Empty Gemini response');
-  }
-
-  let cleaned = String(text)
-    .replace(/```json/gi, '')
-    .replace(/```/g, '')
-    .trim();
-
-  try {
-    return JSON.parse(cleaned);
-  } catch (_) {
-    // Try extracting JSON from surrounding text.
-  }
-
-  const start = cleaned.indexOf('{');
-  const end = cleaned.lastIndexOf('}');
-
-  if (start === -1 || end <= start) {
-    throw new Error('Valid JSON not found');
-  }
-
-  cleaned = cleaned.slice(start, end + 1);
-
-  return JSON.parse(cleaned);
-}
-
-// --------------------------------------------------
-// NORMALIZE ORDER JSON
-// --------------------------------------------------
-
-function normalizeOrderAI(data) {
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    Array.isArray(data)
-  ) {
-    throw new Error('Invalid JSON object');
-  }
-
-  let isOrder = data.isOrder;
-
-  if (typeof isOrder === 'string') {
-    isOrder = isOrder.toLowerCase() === 'true';
-  }
-
-  if (typeof isOrder !== 'boolean') {
-    if (Array.isArray(data.items)) {
-      isOrder = data.items.length > 0;
-    } else {
-      throw new Error('Missing isOrder field');
-    }
-  }
-
-  if (!Array.isArray(data.items)) {
-    if (isOrder === false) {
-      data.items = [];
-    } else {
-      throw new Error('Invalid items array');
-    }
-  }
-
-  // Optional arrays default to empty.
-  if (!Array.isArray(data.unmatched)) {
-    data.unmatched = [];
-  }
-
-  if (!Array.isArray(data.missing)) {
-    data.missing = [];
-  }
-
-  if (
-    !data.customer ||
-    typeof data.customer !== 'object' ||
-    Array.isArray(data.customer)
-  ) {
-    data.customer = {};
-  }
-
-  return {
-    isOrder,
-    customer: data.customer,
-    items: data.items,
-    unmatched: data.unmatched,
-    missing: data.missing,
-    note: typeof data.note === 'string'
-      ? data.note
-      : ''
-  };
-}
-
-// --------------------------------------------------
-// GEMINI GENERATION REQUEST
-// --------------------------------------------------
-
-async function requestGemini(
-  model,
-  key,
-  parts,
-  systemText,
-  timeoutMs
-) {
-  const url =
-    `${BASE}/models/${encodeURIComponent(model)}` +
-    `:generateContent?key=${encodeURIComponent(key)}`;
-
-  // Put instructions inside normal user content.
-  // No systemInstruction dependency.
-  // No responseMimeType dependency.
-  const textParts = parts.filter(
-    part => typeof part.text === 'string'
-  );
-
-  const imageParts = parts.filter(
-    part => part.inlineData
-  );
-
-  const requestParts = [
-    {
-      text:
-        `${systemText}\n\n` +
-        'IMPORTANT: Return only a valid JSON object. ' +
-        'Do not use Markdown fences.\n\n' +
-        textParts.map(part => part.text).join('\n\n')
-    },
-    ...imageParts
-  ];
-
-  const response = await fetch(url, {
-    method: 'POST',
-
-    headers: {
-      'Content-Type': 'application/json'
-    },
-
-    signal: AbortSignal.timeout(timeoutMs),
-
-    body: JSON.stringify({
-      contents: [
-        {
-          role: 'user',
-          parts: requestParts
-        }
-      ],
-
-      generationConfig: {
-        temperature: 0.1,
-        maxOutputTokens: 4096
-      }
-    })
-  });
-
-  if (!response.ok) {
-    const error = await responseError(response);
-
-    throw new Error(
-      `HTTP ${error.status}: ${error.body}`
-    );
-  }
-
-  const result = await response.json();
-
-  const candidate = result?.candidates?.[0];
-
-  if (!candidate) {
-    const reason =
-      result?.promptFeedback?.blockReason ||
-      'No candidate returned';
-
-    throw new Error(`Gemini response: ${reason}`);
-  }
-
-  if (
-    candidate.finishReason === 'SAFETY' ||
-    candidate.finishReason === 'RECITATION'
-  ) {
-    throw new Error(
-      `Response blocked: ${candidate.finishReason}`
-    );
-  }
-
-  const responseText = (
-    candidate.content?.parts || []
-  )
-    .map(part => part.text || '')
-    .join('')
-    .trim();
-
-  const parsed = extractJSON(responseText);
-
-  const json = normalizeOrderAI(parsed);
-
-  return {
-    json,
-    finishReason: candidate.finishReason || ''
-  };
-}
-
-// --------------------------------------------------
-// AUTO MODEL + KEY ROTATION
-// --------------------------------------------------
-
-async function callGemini(
-  parts,
-  systemText,
-  {
-    timeoutMs = REQUEST_TIMEOUT,
-    forceRefresh = false
-  } = {}
-) {
-  const keys = getKeys();
-
-  if (!keys.length) {
-    throw new Error(
-      'GEMINI_API_KEYS .env te configure kora nei'
-    );
-  }
-
-  // Validate all keys before model execution.
-  const {
-    validKeys,
-    invalidKeys
-  } = await validateApiKeys(keys);
-
-  if (!validKeys.length) {
-    throw new Error(
-      'All Gemini API keys are invalid. ' +
-      'Google AI Studio theke new API keys create korun.'
-    );
-  }
-
-  if (invalidKeys.length) {
-    console.warn(
-      `[Order AI] Skipped invalid keys: ${invalidKeys.join(', ')}`
-    );
-  }
-
-  const discovered = await loadModels(
-    validKeys,
-    forceRefresh
-  );
-
-  // Preferred ENV models always come first.
-  // Even if a preferred model is no longer listed,
-  // try it once before discovered models.
-  const models = buildModelList(discovered);
-
-  if (!models.length) {
-    throw new Error(
-      'No Gemini models available. Check API access.'
-    );
-  }
-
-  const errors = [];
-
-  let attempts = 0;
-
-  for (const model of models) {
-    for (let i = 0; i < validKeys.length; i++) {
-      const keyIndex =
-        (keyCursor + i) % validKeys.length;
-
-      const key = validKeys[keyIndex];
-
-      attempts++;
-
-      try {
-        console.log(
-          `[Order AI] TRY ${attempts}: ${model} | Valid Key ${keyIndex + 1}`
-        );
-
-        const result = await requestGemini(
-          model,
-          key,
-          parts,
-          systemText,
-          timeoutMs
-        );
-
-        // Rotate starting key for the next order.
-        keyCursor = (keyIndex + 1) % validKeys.length;
-
-        console.log(
-          `[Order AI] SUCCESS: ${model} | Attempts: ${attempts}`
-        );
-
-        // Stop immediately after successful JSON.
-        return {
-          json: result.json,
-          model,
-          attempts,
-          finishReason: result.finishReason
-        };
-
-      } catch (error) {
-        const message =
-          error.message || 'Unknown error';
-
-        errors.push({
-          model,
-          key: keyIndex + 1,
-          error: message
-        });
-
-        console.error(
-          `[Order AI] FAILED: ${model} | Key #${keyIndex + 1} | ${message}`
-        );
-      }
-    }
-  }
-
-  const summary = errors
-    .slice(-60)
-    .map(item =>
-      `${item.model}#${item.key}: ${item.error}`
-    )
-    .join('\n');
-
-  throw new Error(
-    `All Gemini models failed.\n` +
-    `Valid API keys: ${validKeys.length}/${keys.length}\n` +
-    `Invalid API keys: ${invalidKeys.length}\n` +
-    `Total attempts: ${attempts}\n\n` +
-    summary
-  );
-}
-
-// --------------------------------------------------
-// ORDER SYSTEM PROMPT
-// --------------------------------------------------
+const SOURCES = [
+  'facebook',
+  'whatsapp',
+  'tiktok'
+];
 
 const SYSTEM_PROMPT = `
-Tumi Nishat Fashion-er order taker.
+You are the order assistant of Nishat Fashion.
 
-Customer-er message Bangla, Banglish ba English hote pare.
+The customer may write in Bangla, Banglish or English.
 
-Customer-er message theke order information ber koro.
+Your task is to extract order information from the
+customer's message and match products using only
+the supplied product catalog.
 
-Shudhu provided catalog theke product match korbe.
-Catalog-e na thakle item unmatched e rakho.
-Nijer theke product, SKU, color ba size baniyo na.
+Never invent products, SKUs, colors or sizes.
 
-OUTPUT JSON:
+OUTPUT:
+Return only one valid JSON object.
+
+JSON SCHEMA:
 
 {
   "isOrder": true,
@@ -693,41 +70,226 @@ OUTPUT JSON:
     }
   ],
   "unmatched": [],
-  "note": "",
-  "missing": []
+  "missing": [],
+  "note": ""
 }
 
 RULES:
 
-1. Qty na bolle 1.
-2. Phone Bangladeshi format (01XXXXXXXXX).
-3. Size/color na bolle variantSku khali rakho.
-4. Missing information missing array-te likho.
-5. Only available stock variants match korbe.
-6. Product catalog-e na thakle unmatched e rakho.
-7. Customer message-e order na thakle isOrder false.
-8. Order na thakle items empty array hobe.
-9. Customer-er information baniye likhbe na.
-10. JSON chara additional text dibe na.
+1. Customer messages can be Bangla, Banglish or English.
+
+2. Only match products from the supplied catalog.
+
+3. Never invent product SKU or variant SKU.
+
+4. Only use variants that are available in the catalog.
+
+5. If a product cannot be matched, add its description
+   to the unmatched array.
+
+6. If color or size is missing, do not guess.
+
+7. If variant SKU cannot be determined, keep
+   variantSku empty.
+
+8. If quantity is not mentioned, use 1.
+
+9. Do not invent customer name, phone or address.
+
+10. Extract Bangladeshi phone numbers accurately.
+
+11. If customer is not placing an order,
+    isOrder must be false and items must be empty.
+
+12. Put missing customer/order information in missing.
+
+13. Never calculate price or delivery charge.
+
+14. Return valid JSON only.
 `;
+
+// --------------------------------------------------
+// BASIC HELPERS
+// --------------------------------------------------
+
+function safeString(value) {
+  if (value === null || value === undefined) {
+    return '';
+  }
+
+  return String(value).trim();
+}
+
+function safeNumber(value, fallback = 0) {
+  const number = Number(value);
+
+  return Number.isFinite(number)
+    ? number
+    : fallback;
+}
+
+function normalizeSKU(value) {
+  return safeString(value).toUpperCase();
+}
+
+// --------------------------------------------------
+// ORDER JSON VALIDATION
+// --------------------------------------------------
+
+function normalizeOrderAI(data) {
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    Array.isArray(data)
+  ) {
+    throw new Error('Invalid Order AI JSON object.');
+  }
+
+  let isOrder = data.isOrder;
+
+  if (typeof isOrder === 'string') {
+    isOrder = isOrder.toLowerCase() === 'true';
+  }
+
+  if (typeof isOrder !== 'boolean') {
+    if (Array.isArray(data.items)) {
+      isOrder = data.items.length > 0;
+    } else {
+      throw new Error('Order AI response missing isOrder.');
+    }
+  }
+
+  if (!Array.isArray(data.items)) {
+    if (isOrder === false) {
+      data.items = [];
+    } else {
+      throw new Error('Order AI response items must be an array.');
+    }
+  }
+
+  if (!Array.isArray(data.unmatched)) {
+    data.unmatched = [];
+  }
+
+  if (!Array.isArray(data.missing)) {
+    data.missing = [];
+  }
+
+  const customer =
+    data.customer &&
+    typeof data.customer === 'object' &&
+    !Array.isArray(data.customer)
+      ? data.customer
+      : {};
+
+  const items = data.items.map(item => {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      Array.isArray(item)
+    ) {
+      return null;
+    }
+
+    const qty = Math.max(
+      1,
+      parseInt(item.qty, 10) || 1
+    );
+
+    return {
+      variantSku: safeString(item.variantSku),
+      productSku: safeString(item.productSku),
+      color: safeString(item.color),
+      size: safeString(item.size),
+      qty
+    };
+  }).filter(Boolean);
+
+  return {
+    isOrder,
+
+    customer: {
+      name: safeString(customer.name),
+      phone: safeString(customer.phone),
+      address: safeString(customer.address),
+      district: safeString(customer.district)
+    },
+
+    items,
+
+    unmatched: data.unmatched
+      .map(safeString)
+      .filter(Boolean),
+
+    missing: data.missing
+      .map(safeString)
+      .filter(Boolean),
+
+    note: safeString(data.note)
+  };
+}
 
 // --------------------------------------------------
 // SAFE PRODUCT CATALOG
 // --------------------------------------------------
 
 function compactCatalog(products) {
-  return products.map(p => ({
-    sku: p.sku || '',
-    name: p.name || p.title || '',
+  if (!Array.isArray(products)) {
+    throw new Error('Products must be an array.');
+  }
 
-    variants: (p.variants || [])
-      .filter(v => Number(v.stock ?? 0) > 0)
-      .map(v => ({
-        vs: v.variantSku || '',
-        c: v.color || '',
-        s: v.size || ''
-      }))
-  }));
+  return products.map(product => {
+    const variants = Array.isArray(product.variants)
+      ? product.variants
+      : [];
+
+    return {
+      sku: safeString(product.sku),
+
+      name: safeString(
+        product.name || product.title
+      ),
+
+      variants: variants
+        .filter(variant => {
+          return safeNumber(variant.stock) > 0;
+        })
+        .map(variant => ({
+          variantSku: safeString(variant.variantSku),
+          color: safeString(variant.color),
+          size: safeString(variant.size),
+          stock: safeNumber(variant.stock)
+        }))
+    };
+  });
+}
+
+// --------------------------------------------------
+// GEMINI ORDER REQUEST
+// --------------------------------------------------
+
+async function callGemini(
+  parts,
+  systemText = SYSTEM_PROMPT,
+  options = {}
+) {
+  const result = await gemini.generateJSON(
+    parts,
+    systemText,
+    options
+  );
+
+  const json = normalizeOrderAI(result.json);
+
+  return {
+    json,
+
+    model: result.model,
+
+    attempts: result.attempts,
+
+    finishReason: result.finishReason
+  };
 }
 
 // --------------------------------------------------
@@ -740,41 +302,73 @@ async function processOrder({
   images = [],
   products = [],
   deliveryCharge = 0
-}) {
+} = {}) {
+  // ----------------------------------------------
+  // INPUT VALIDATION
+  // ----------------------------------------------
+
   if (!SOURCES.includes(source)) {
     throw new Error(
-      `source hobe: ${SOURCES.join('/')}`
+      `Invalid source. Allowed: ${SOURCES.join(', ')}`
     );
   }
 
-  if (!text.trim() && !images.length) {
-    throw new Error('text ba image dite hobe');
-  }
-
-  if (!Array.isArray(products)) {
-    throw new Error('products must be an array');
+  if (typeof text !== 'string') {
+    throw new Error('Customer text must be a string.');
   }
 
   if (!Array.isArray(images)) {
-    throw new Error('images must be an array');
+    throw new Error('Images must be an array.');
   }
+
+  if (!Array.isArray(products)) {
+    throw new Error('Products must be an array.');
+  }
+
+  if (!text.trim() && images.length === 0) {
+    throw new Error('Customer text or image is required.');
+  }
+
+  // ----------------------------------------------
+  // SAFE CATALOG
+  // ----------------------------------------------
+
+  const catalog = compactCatalog(products);
+
+  // ----------------------------------------------
+  // BUILD GEMINI INPUT
+  // ----------------------------------------------
 
   const parts = [
     {
       text:
         `SOURCE: ${source}\n\n` +
-        `CATALOG:\n` +
-        JSON.stringify(compactCatalog(products)) +
-        `\n\nCUSTOMER MESSAGE:\n${text}`
+        `PRODUCT CATALOG:\n` +
+        `${JSON.stringify(catalog)}\n\n` +
+        `CUSTOMER MESSAGE:\n${text}`
     },
 
-    ...images.map(img => ({
-      inlineData: {
-        mimeType: img.mimeType,
-        data: img.data
+    ...images.map(image => {
+      if (
+        !image ||
+        !image.mimeType ||
+        !image.data
+      ) {
+        throw new Error('Invalid customer image.');
       }
-    }))
+
+      return {
+        inlineData: {
+          mimeType: image.mimeType,
+          data: image.data
+        }
+      };
+    })
   ];
+
+  // ----------------------------------------------
+  // GEMINI
+  // ----------------------------------------------
 
   const {
     json: ai,
@@ -787,105 +381,239 @@ async function processOrder({
   );
 
   // ----------------------------------------------
-  // SERVER-SIDE VARIANT VERIFICATION
+  // SERVER-SIDE VARIANT INDEX
   // ----------------------------------------------
 
   const byVariant = new Map();
 
-  for (const p of products) {
-    for (const v of p.variants || []) {
-      const sku = String(v.variantSku || '')
-        .trim()
-        .toUpperCase();
+  for (const product of products) {
+    const variants = Array.isArray(product.variants)
+      ? product.variants
+      : [];
+
+    for (const variant of variants) {
+      const sku = normalizeSKU(
+        variant.variantSku
+      );
 
       if (!sku) continue;
 
-      byVariant.set(sku, { p, v });
+      // Duplicate SKU must not silently overwrite
+      // an existing product variant.
+      if (byVariant.has(sku)) {
+        throw new Error(
+          `Duplicate variant SKU detected: ${sku}`
+        );
+      }
+
+      byVariant.set(sku, {
+        product,
+        variant
+      });
     }
   }
 
-  const issues = [];
+  // ----------------------------------------------
+  // VERIFY AI ITEMS
+  // ----------------------------------------------
 
-  let subtotal = 0;
+  const issues = [];
 
   const items = [];
 
-  for (const it of ai.items || []) {
-    const variantSku = String(it.variantSku || '')
-      .trim()
-      .toUpperCase();
+  let subtotal = 0;
 
-    const hit = variantSku
-      ? byVariant.get(variantSku)
-      : null;
+  for (const item of ai.items) {
+    const variantSku = normalizeSKU(
+      item.variantSku
+    );
 
-    if (!hit) {
+    if (!variantSku) {
       issues.push(
-        `Variant paoa jayni: ${it.productSku || ''} ${it.color || ''} ${it.size || ''}`.trim()
+        `Variant SKU missing: ${item.productSku} ${item.color} ${item.size}`.trim()
       );
 
       continue;
     }
 
-    const { p, v } = hit;
+    const match = byVariant.get(variantSku);
+
+    if (!match) {
+      issues.push(
+        `Variant not found: ${variantSku}`
+      );
+
+      continue;
+    }
+
+    const {
+      product,
+      variant
+    } = match;
+
+    // --------------------------------------------
+    // SKU CROSS CHECK
+    // --------------------------------------------
+
+    const actualProductSku = normalizeSKU(
+      product.sku
+    );
+
+    const requestedProductSku = normalizeSKU(
+      item.productSku
+    );
+
+    if (
+      requestedProductSku &&
+      requestedProductSku !== actualProductSku
+    ) {
+      issues.push(
+        `Product SKU mismatch: ${variantSku}`
+      );
+
+      continue;
+    }
+
+    // --------------------------------------------
+    // COLOR / SIZE CROSS CHECK
+    // --------------------------------------------
+
+    const actualColor = safeString(
+      variant.color
+    );
+
+    const actualSize = safeString(
+      variant.size
+    );
+
+    if (
+      item.color &&
+      actualColor &&
+      item.color.toLowerCase() !== actualColor.toLowerCase()
+    ) {
+      issues.push(
+        `Color mismatch: ${variantSku}`
+      );
+
+      continue;
+    }
+
+    if (
+      item.size &&
+      actualSize &&
+      item.size.toLowerCase() !== actualSize.toLowerCase()
+    ) {
+      issues.push(
+        `Size mismatch: ${variantSku}`
+      );
+
+      continue;
+    }
+
+    // --------------------------------------------
+    // QUANTITY
+    // --------------------------------------------
 
     const qty = Math.max(
       1,
-      parseInt(it.qty, 10) || 1
+      parseInt(item.qty, 10) || 1
     );
 
-    const stock = Number(v.stock ?? 0);
+    // --------------------------------------------
+    // STOCK
+    // --------------------------------------------
+
+    const stock = safeNumber(
+      variant.stock,
+      0
+    );
 
     if (stock < qty) {
       issues.push(
-        `${v.variantSku}: stock kom (ache ${stock}, chaise ${qty})`
+        `${variantSku}: insufficient stock. Available ${stock}, requested ${qty}.`
       );
     }
 
-    const price = Number(
-      v.sellingPrice ?? p.sellingPrice ?? 0
-    );
+    // --------------------------------------------
+    // SELLING PRICE
+    // --------------------------------------------
 
-    if (!Number.isFinite(price) || price < 0) {
+    // Price always comes from server catalog.
+    // Gemini is never trusted for price.
+
+    const rawPrice =
+      variant.sellingPrice ??
+      product.sellingPrice;
+
+    const price = Number(rawPrice);
+
+    if (
+      rawPrice === null ||
+      rawPrice === undefined ||
+      !Number.isFinite(price) ||
+      price < 0
+    ) {
       issues.push(
-        `Invalid selling price: ${v.variantSku}`
+        `Invalid selling price: ${variantSku}`
       );
 
       continue;
     }
+
+    // --------------------------------------------
+    // ORDER ITEM
+    // --------------------------------------------
 
     const lineTotal = price * qty;
 
     subtotal += lineTotal;
 
     items.push({
-      productSku: p.sku,
-      variantId: v.variantId,
-      variantSku: v.variantSku,
-      name: p.name || p.title,
-      color: v.color,
-      size: v.size,
+      productSku: safeString(product.sku),
+
+      variantId: safeString(variant.variantId),
+
+      variantSku: safeString(variant.variantSku),
+
+      name: safeString(
+        product.name || product.title
+      ),
+
+      color: actualColor,
+
+      size: actualSize,
+
       qty,
+
       price,
+
       lineTotal
     });
   }
 
   // ----------------------------------------------
-  // ISSUES
+  // AI UNMATCHED / MISSING
   // ----------------------------------------------
 
-  for (const unmatched of ai.unmatched || []) {
-    issues.push(`Catalog-e nai: ${unmatched}`);
+  for (const unmatched of ai.unmatched) {
+    issues.push(
+      `Catalog item unmatched: ${unmatched}`
+    );
   }
 
-  for (const missing of ai.missing || []) {
-    issues.push(`Missing: ${missing}`);
+  for (const missing of ai.missing) {
+    issues.push(
+      `Missing information: ${missing}`
+    );
   }
+
+  // ----------------------------------------------
+  // DELIVERY CHARGE
+  // ----------------------------------------------
 
   const charge = Math.max(
     0,
-    Number(deliveryCharge) || 0
+    safeNumber(deliveryCharge)
   );
 
   // ----------------------------------------------
@@ -930,6 +658,21 @@ async function processOrder({
 // --------------------------------------------------
 
 async function saveOrder(db, draft) {
+  if (
+    !db ||
+    typeof db.collection !== 'function'
+  ) {
+    throw new Error('Valid Firestore database is required.');
+  }
+
+  if (
+    !draft ||
+    typeof draft !== 'object' ||
+    Array.isArray(draft)
+  ) {
+    throw new Error('Valid order draft is required.');
+  }
+
   const ref = await db
     .collection('orders')
     .add(draft);
@@ -944,9 +687,14 @@ async function saveOrder(db, draft) {
 module.exports = {
   processOrder,
   saveOrder,
+
   callGemini,
-  loadModels,
-  validateApiKeys,
-  getPreferredModels,
+
+  loadModels: gemini.loadModels,
+
+  validateApiKeys: gemini.validateApiKeys,
+
+  getPreferredModels: gemini.getPreferredModels,
+
   SOURCES
 };
