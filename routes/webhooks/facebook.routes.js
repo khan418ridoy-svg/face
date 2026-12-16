@@ -12,7 +12,6 @@ const {
 } = require('../../services/bot/botEngine.service');
 
 const { getPageConfig } = require('../../services/bot/pages.service');
-const { saveMessage } = require('../../services/agent/agentChat.service');
 const { toBase64 } = require('../../services/channels/media');
 
 const {
@@ -209,7 +208,6 @@ function isAvailableProduct(product) {
 // PRODUCT DETAILS
 // --------------------------------------------------
 
-
 function buildProductMessage(product, mapping) {
   const variants = catalog.inStock(product);
 
@@ -226,9 +224,11 @@ function buildProductMessage(product, mapping) {
       .filter(value => value > 0);
 
     price = prices.length ? Math.min(...prices) : 0;
+
     regularPrice = regularPrices.length
       ? Math.max(...regularPrices)
       : 0;
+
   } else {
     price = catalog.priceOf(product);
     regularPrice = catalog.regularPriceOf(product);
@@ -246,7 +246,9 @@ function buildProductMessage(product, mapping) {
 
   const discountPercent =
     regularPrice > price && price > 0
-      ? Math.round(((regularPrice - price) / regularPrice) * 100)
+      ? Math.round(
+          ((regularPrice - price) / regularPrice) * 100
+        )
       : 0;
 
   const money = value =>
@@ -294,23 +296,31 @@ function buildProductMessage(product, mapping) {
   };
 }
 
-
 // --------------------------------------------------
 // ATOMIC COMMENT DEDUPLICATION
 // --------------------------------------------------
 
-async function reserveComment(commentId, data) {
+// Firestore-এ comment text/name রাখা হবে না।
+// শুধু comment ID দিয়ে duplicate processing আটকানো হবে।
+
+async function reserveComment(commentId, data = {}) {
   const id = String(commentId || '').trim();
 
   if (!id || id.includes('/')) {
     return false;
   }
 
-  const ref = db.collection(COMMENT_COLLECTION).doc(id);
+  const ref = db
+    .collection(COMMENT_COLLECTION)
+    .doc(id);
 
   try {
     await ref.create({
-      ...data,
+      pageId: String(data.pageId || ''),
+      postId: String(data.postId || ''),
+      commentId: id,
+      productId: String(data.productId || ''),
+      sku: String(data.sku || ''),
       status: 'processing',
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -366,9 +376,6 @@ async function sendPublicCommentReply(commentId, accessToken) {
 // PRIVATE MESSENGER REPLY
 // --------------------------------------------------
 
-
-
-
 async function sendPrivateCommentReply(
   pageId,
   accessToken,
@@ -389,25 +396,32 @@ async function sendPrivateCommentReply(
 
   const response = await fetch(url.toString(), {
     method: 'POST',
+
     headers: {
       'Content-Type': 'application/json',
     },
+
     body: JSON.stringify({
       recipient: {
         comment_id: commentId,
       },
+
       message: {
         attachment: {
           type: 'template',
+
           payload: {
             template_type: 'generic',
+
             elements: [
               {
                 title: [
                   details.name,
                   details.sku ? `(${details.sku})` : '',
                 ].filter(Boolean).join(' ').slice(0, 80),
+
                 subtitle: subtitle.slice(0, 80),
+
                 ...(details.image
                   ? { image_url: details.image }
                   : {}),
@@ -417,6 +431,7 @@ async function sendPrivateCommentReply(
         },
       },
     }),
+
     signal: AbortSignal.timeout(12000),
   });
 
@@ -432,9 +447,6 @@ async function sendPrivateCommentReply(
   return data;
 }
 
-
-
-
 // --------------------------------------------------
 // PROCESS FACEBOOK COMMENT
 // --------------------------------------------------
@@ -447,14 +459,17 @@ async function handleComment(pageId, value) {
     return;
   }
 
-  const commentId = String(value.comment_id || '').trim();
+  const commentId = String(
+    value.comment_id || ''
+  ).trim();
 
   const postId = String(
     value.post_id || value.parent_id || ''
   ).trim();
 
-  const customerId = String(value.from?.id || '').trim();
-  const customerName = String(value.from?.name || '').trim();
+  const customerId = String(
+    value.from?.id || ''
+  ).trim();
 
   if (!commentId || !postId || !customerId) {
     return;
@@ -468,24 +483,27 @@ async function handleComment(pageId, value) {
   const mapping = await getMapping(postId, pageId);
 
   if (!mapping) {
-    console.log('[FACEBOOK COMMENT] Product mapping not found:', postId);
+    console.log(
+      '[FACEBOOK COMMENT] Product mapping not found:',
+      postId
+    );
     return;
   }
 
   // DUPLICATE CHECK
+  // Comment text এবং customer name Firestore-এ রাখা হচ্ছে না।
   const reserved = await reserveComment(commentId, {
     pageId: String(pageId),
     postId,
-    commentId,
-    customerId,
-    customerName,
-    commentText: String(value.message || '').slice(0, 1000),
     productId: mapping.productId,
     sku: mapping.sku,
   });
 
   if (!reserved) {
-    console.log('[FACEBOOK COMMENT] Duplicate ignored:', commentId);
+    console.log(
+      '[FACEBOOK COMMENT] Duplicate ignored:',
+      commentId
+    );
     return;
   }
 
@@ -544,7 +562,10 @@ async function handleComment(pageId, value) {
       });
 
     } catch (error) {
-      console.error('[FACEBOOK PUBLIC COMMENT REPLY]', error.message);
+      console.error(
+        '[FACEBOOK PUBLIC COMMENT REPLY]',
+        error.message
+      );
 
       await updateCommentStatus(commentId, {
         publicReplySent: false,
@@ -554,12 +575,13 @@ async function handleComment(pageId, value) {
 
     // PRIVATE INBOX REPLY
     try {
- const result = await sendPrivateCommentReply(
-  pageId,
-  config.accessToken,
-  commentId,
-  details
-);
+      const result = await sendPrivateCommentReply(
+        pageId,
+        config.accessToken,
+        commentId,
+        details
+      );
+
       privateReplySent = true;
 
       await updateCommentStatus(commentId, {
@@ -570,7 +592,10 @@ async function handleComment(pageId, value) {
       });
 
     } catch (error) {
-      console.error('[FACEBOOK PRIVATE REPLY]', error.message);
+      console.error(
+        '[FACEBOOK PRIVATE REPLY]',
+        error.message
+      );
 
       await updateCommentStatus(commentId, {
         privateReplySent: false,
@@ -600,7 +625,10 @@ async function handleComment(pageId, value) {
     });
 
   } catch (error) {
-    console.error('[FACEBOOK COMMENT PROCESSING]', error.message);
+    console.error(
+      '[FACEBOOK COMMENT PROCESSING]',
+      error.message
+    );
 
     await updateCommentStatus(commentId, {
       status: 'failed',
@@ -635,7 +663,6 @@ router.get('/', (req, res) => {
 router.post('/', verifySignature, (req, res) => {
   const body = req.body || {};
 
-  // DIAGNOSTIC LOG
   console.log('[FACEBOOK WEBHOOK EVENT RECEIVED]', {
     object: body.object || null,
 
@@ -706,7 +733,6 @@ router.post('/', verifySignature, (req, res) => {
 
 async function processAttachments(attachments = []) {
   const images = [];
-  const storedAttachments = [];
 
   for (const attachment of attachments) {
     const type = String(attachment.type || 'file');
@@ -718,20 +744,16 @@ async function processAttachments(attachments = []) {
       try {
         images.push(await toBase64(url));
       } catch (error) {
-        console.error('[FACEBOOK IMAGE DOWNLOAD]', error.message);
+        console.error(
+          '[FACEBOOK IMAGE DOWNLOAD]',
+          error.message
+        );
       }
     }
-
-    storedAttachments.push({
-      type,
-      url,
-      name: type === 'image' ? 'Customer image' : type,
-    });
   }
 
   return {
     images,
-    storedAttachments,
   };
 }
 
@@ -745,46 +767,11 @@ async function handle(pageId, event) {
   if (!message && !event.postback) return;
 
   // PAGE ECHO: BOT / AGENT MESSAGE
+  // Message history Firestore-এ save হবে না।
   if (message?.is_echo) {
     const psid = event.recipient?.id;
 
     if (!psid) return;
-
-    const messageId = String(message.mid || '');
-    const messageText = String(message.text || '').trim();
-
-    const { storedAttachments } = await processAttachments(
-      message.attachments || []
-    );
-
-    const isBotMessage =
-      message.metadata === 'BOT' ||
-      (
-        process.env.META_APP_ID &&
-        String(message.app_id) === String(process.env.META_APP_ID)
-      );
-
-    const senderType = isBotMessage ? 'bot' : 'agent';
-
-    const storedText =
-      messageText ||
-      (storedAttachments.length ? 'ছবি/ফাইল পাঠানো হয়েছে' : '');
-
-    if (storedText || storedAttachments.length) {
-      try {
-        await saveMessage({
-          pageId,
-          psid,
-          messageId,
-          direction: 'outbound',
-          senderType,
-          text: storedText,
-          attachments: storedAttachments,
-        });
-      } catch (error) {
-        console.error('[AGENT CHAT ECHO SAVE]', error.message);
-      }
-    }
 
     try {
       await markHandover(pageId, psid, {
@@ -792,7 +779,10 @@ async function handle(pageId, event) {
         app_id: message.app_id,
       });
     } catch (error) {
-      console.error('[AGENT HANDOVER]', error.message);
+      console.error(
+        '[AGENT HANDOVER]',
+        error.message
+      );
     }
 
     return;
@@ -803,8 +793,13 @@ async function handle(pageId, event) {
 
   if (!psid) return;
 
-  const messageText = String(message?.text || '').trim();
-  const messageId = String(message?.mid || '');
+  const messageText = String(
+    message?.text || ''
+  ).trim();
+
+  const messageId = String(
+    message?.mid || ''
+  );
 
   const payload =
     message?.quick_reply?.payload ||
@@ -813,10 +808,12 @@ async function handle(pageId, event) {
 
   const {
     images,
-    storedAttachments,
-  } = await processAttachments(message?.attachments || []);
+  } = await processAttachments(
+    message?.attachments || []
+  );
 
   // CUSTOMER NAME
+  // শুধু profile cache-এ থাকবে, chat history Firestore-এ নয়।
   let customerName = '';
 
   try {
@@ -829,34 +826,14 @@ async function handle(pageId, event) {
     );
 
   } catch (error) {
-    console.error('[FACEBOOK CUSTOMER NAME]', error.message);
+    console.error(
+      '[FACEBOOK CUSTOMER NAME]',
+      error.message
+    );
   }
 
-  // SAVE INBOUND MESSAGE
-  let storedText = messageText || payload;
-
-  if (!storedText && storedAttachments.length) {
-    storedText = 'ছবি/ফাইল পাঠিয়েছেন';
-  }
-
-  if (storedText || storedAttachments.length) {
-    try {
-      await saveMessage({
-        pageId,
-        psid,
-        messageId,
-        direction: 'inbound',
-        senderType: 'customer',
-        text: storedText,
-        attachments: storedAttachments,
-        customerName,
-      });
-    } catch (error) {
-      console.error('[AGENT CUSTOMER MESSAGE SAVE]', error.message);
-    }
-  }
-
-  // EXISTING BOT ENGINE
+  // BOT ENGINE
+  // Inbound message Firestore conversation history-তে save নয়।
   await handleIncoming({
     pageId,
     psid,
@@ -864,6 +841,7 @@ async function handle(pageId, event) {
     payload,
     mid: messageId,
     images,
+    customerName,
   });
 }
 
