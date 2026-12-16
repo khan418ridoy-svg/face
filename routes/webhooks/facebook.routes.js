@@ -661,9 +661,17 @@ router.get('/', (req, res) => {
 // WEBHOOK RECEIVE
 // --------------------------------------------------
 
-router.post('/', verifySignature, (req, res) => {
-  // Meta-কে দ্রুত response দিতে হবে।
-  res.sendStatus(200);
+console.log('[FACEBOOK WEBHOOK EVENT RECEIVED]', {
+  object: req.body?.object,
+  entries: req.body?.entry?.length || 0,
+  fields: (req.body?.entry || []).flatMap(entry =>
+    (entry.changes || []).map(change => change.field)
+  ),
+  messagingEvents: (req.body?.entry || []).reduce(
+    (total, entry) => total + (entry.messaging || []).length,
+    0
+  ),
+});
 
   if (req.body.object !== 'page') return;
 
