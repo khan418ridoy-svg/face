@@ -4,363 +4,525 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Agent Inbox | Nishat Fashion</title>
+  <title>Agent Live Inbox | Nishat Fashion</title>
 
   <style>
     :root {
-      --bg: #f4f5f9;
+      --bg: #f3f5f9;
       --card: #fff;
-      --tx: #1b1f2a;
-      --mut: #6b7280;
-      --bd: #e4e6ee;
-      --pri: #6d28d9;
-      --ok: #16a34a;
-      --err: #dc2626;
+      --text: #202534;
+      --muted: #737b8c;
+      --border: #e4e8f0;
+      --primary: #6d28d9;
+      --green: #16a34a;
+      --red: #dc2626;
+      --customer: #eef0f6;
+      --agent: #6d28d9;
     }
 
-    @media(prefers-color-scheme:dark) {
-      :root {
-        --bg: #0f1117;
-        --card: #181b24;
-        --tx: #e8eaf0;
-        --mut: #9aa1b2;
-        --bd: #2a2f3d;
-      }
-    }
-
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
-      font: 15px/1.5 system-ui, sans-serif;
+      font: 14px/1.5 system-ui, sans-serif;
       background: var(--bg);
-      color: var(--tx);
+      color: var(--text);
     }
 
-    header {
-      background: linear-gradient(90deg,#6d28d9,#a855f7);
-      color: #fff;
-      padding: 16px 20px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-
-    header h1 {
-      margin: 0;
-      font-size: 19px;
-    }
-
-    header .right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-  header a button {
-  margin: 0;
-  font-size: 19px;
-  padding: 10px 24px;
-  font-weight: 600;
-  color: #fff;
-  border: none;
-  border-radius: 50px;
-  cursor: pointer;
-  background: linear-gradient(135deg, #6366f1, #ec4899);
-  background-size: 200% 200%;
-  box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35);
-  transition: all 0.35s ease;
-  position: relative;
-  overflow: hidden;
-}
-
-/* hover effect */
-header a button:hover {
-  background-position: right center;
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(236, 72, 153, 0.4);
-}
-
-/* click effect */
-header a button:active {
-  transform: translateY(0);
-  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
-}
-
-/* shine sweep animation */
-header a button::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: -75%;
-  width: 50%;
-  height: 100%;
-  background: linear-gradient(
-    120deg,
-    transparent,
-    rgba(255, 255, 255, 0.5),
-    transparent
-  );
-  transform: skewX(-20deg);
-  transition: left 0.5s ease;
-}
-
-header a button:hover::before {
-  left: 125%;
-}
-
-
-    main {
-      max-width: 1100px;
-      margin: auto;
-      padding: 16px;
-      display: grid;
-      gap: 14px;
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--bd);
-      border-radius: 14px;
-      padding: 16px;
-    }
-
-    h2 {
-      font-size: 17px;
-      margin: 0 0 12px;
-    }
-
-    input, button {
-      font: inherit;
-      padding: 10px 13px;
-      border-radius: 9px;
-    }
-
-    input {
-      border: 1px solid var(--bd);
-      background: var(--card);
-      color: var(--tx);
-      width: 100%;
-    }
+    button, input { font: inherit; }
 
     button {
       cursor: pointer;
       border: 0;
-      background: var(--pri);
+      border-radius: 9px;
+      padding: 10px 14px;
+      background: var(--primary);
       color: #fff;
     }
 
     button:disabled {
-      opacity: .55;
+      opacity: .5;
       cursor: not-allowed;
     }
 
     button.ghost {
       background: transparent;
-      border: 1px solid var(--bd);
-      color: var(--tx);
+      border: 1px solid var(--border);
+      color: var(--text);
     }
 
-    button.success {
-      background: var(--ok);
+    button.green { background: var(--green); }
+
+    input {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 11px 12px;
+      outline: none;
+      background: var(--card);
+      color: var(--text);
+    }
+
+    input:focus {
+      border-color: var(--primary);
+    }
+
+    [hidden] { display: none !important; }
+
+    .muted { color: var(--muted); }
+    .error { color: var(--red); }
+
+    header {
+      min-height: 64px;
+      padding: 12px 20px;
+      background: linear-gradient(100deg,#5b21b6,#9333ea);
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    header .ghost {
+      color: #fff;
+      border-color: #ffffff70;
     }
 
     .login {
       max-width: 390px;
       margin: 12vh auto;
+      padding: 24px;
       display: grid;
-      gap: 12px;
+      gap: 13px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
     }
 
-    .login h2 {
+    .login h2 { margin: 0; }
+
+    .login button { width: 100%; }
+
+    .workspace {
+      height: calc(100dvh - 64px);
+      min-height: 500px;
+      padding: 14px;
+      display: grid;
+      grid-template-columns: minmax(0,1fr) 350px;
+      gap: 14px;
+    }
+
+    .chat-panel, .customers-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .chat-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .chat-header {
+      padding: 14px 17px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .chat-title {
+      min-width: 0;
+    }
+
+    .chat-title h2 {
       margin: 0;
+      font-size: 16px;
     }
 
-    .mut {
-      color: var(--mut);
-      font-size: 13px;
-    }
-
-    .err {
-      color: var(--err);
-    }
-
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fit,minmax(150px,1fr));
-      gap: 10px;
-    }
-
-    .stat {
-      padding: 14px;
-      border: 1px solid var(--bd);
-      border-radius: 11px;
-    }
-
-    .stat b {
-      display: block;
-      font-size: 25px;
-    }
-
-    .conversation-list {
-      display: grid;
-      gap: 12px;
-    }
-
-    .conversation {
-      border: 1px solid var(--bd);
-      border-radius: 12px;
-      padding: 14px;
-      display: grid;
-      gap: 12px;
-    }
-
-    .conversation-top {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-
-    .ids {
-      display: grid;
-      gap: 5px;
+    .chat-title p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
       overflow-wrap: anywhere;
     }
 
-    .status {
-      display: inline-block;
-      padding: 4px 10px;
-      border: 1px solid var(--ok);
-      color: var(--ok);
-      border-radius: 20px;
+    .chat-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .chat-actions button {
       font-size: 12px;
+      padding: 8px 11px;
+    }
+
+    .pause-status {
+      color: var(--green);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .messages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background:
+        linear-gradient(#f7f8fb,#f7f8fb);
     }
 
     .empty {
+      margin: auto;
+      padding: 25px;
       text-align: center;
-      padding: 35px 12px;
-      color: var(--mut);
+      color: var(--muted);
     }
 
-    .message {
-      padding: 10px 12px;
-      border-radius: 9px;
+    .message-row {
+      display: flex;
+      flex-direction: column;
+      max-width: min(75%,650px);
+      gap: 4px;
+    }
+
+    .message-row.customer {
+      align-self: flex-start;
+    }
+
+    .message-row.outbound {
+      align-self: flex-end;
+      align-items: flex-end;
+    }
+
+    .message-bubble {
+      padding: 10px 13px;
+      border-radius: 13px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      line-height: 1.55;
+    }
+
+    .customer .message-bubble {
+      background: var(--customer);
+      border-bottom-left-radius: 3px;
+    }
+
+    .outbound .message-bubble {
+      background: var(--agent);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+
+    .message-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .message-sender {
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .attachment {
+      display: block;
+      margin-top: 7px;
+      color: inherit;
+      text-decoration: underline;
+      overflow-wrap: anywhere;
+    }
+
+    .composer {
+      border-top: 1px solid var(--border);
+      padding: 12px;
+      display: flex;
+      gap: 9px;
+      align-items: center;
+    }
+
+    .composer input { flex: 1; }
+
+    .composer button {
+      min-width: 85px;
+    }
+
+    .customers-panel {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .customers-heading {
+      padding: 15px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .customers-heading h2 {
+      margin: 0 0 10px;
+      font-size: 16px;
+    }
+
+    .stats {
+      display: flex;
+      gap: 15px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .stats b {
+      color: var(--text);
+      font-size: 17px;
+      margin-left: 4px;
+    }
+
+    .search-box { margin-top: 12px; }
+
+    .customer-list {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .customer-item {
+      width: 100%;
+      border: 0;
+      border-bottom: 1px solid var(--border);
+      border-radius: 0;
+      background: transparent;
+      color: var(--text);
+      padding: 13px;
+      text-align: left;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .customer-item:hover {
       background: var(--bg);
-      font-size: 13px;
     }
 
-    [hidden] {
-      display: none !important;
+    .customer-item.active {
+      background: #f0eaff;
+      border-left: 3px solid var(--primary);
+    }
+
+    .avatar {
+      width: 42px;
+      height: 42px;
+      flex-shrink: 0;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #ede9fe;
+      color: #5b21b6;
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .customer-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .customer-name {
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .last-message {
+      font-size: 12px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 3px;
+    }
+
+    .customer-side {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .customer-time {
+      font-size: 10px;
+      color: var(--muted);
+    }
+
+    .unread {
+      display: inline-grid;
+      place-items: center;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      margin-top: 5px;
+      border-radius: 20px;
+      background: var(--green);
+      color: #fff;
+      font-size: 11px;
+    }
+
+    .notice {
+      margin: 8px 12px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: #f0fdf4;
+      color: #166534;
+      font-size: 12px;
+    }
+
+    @media(max-width:850px) {
+      .workspace {
+        height: auto;
+        min-height: calc(100dvh - 64px);
+        grid-template-columns: 1fr;
+      }
+
+      .customers-panel {
+        grid-row: 1;
+        height: 280px;
+      }
+
+      .chat-panel {
+        height: 65vh;
+        min-height: 450px;
+      }
+
+      .message-row { max-width: 88%; }
+    }
+
+    @media(max-width:480px) {
+      header { padding: 11px; }
+      header h1 { font-size: 15px; }
+      .workspace { padding: 8px; gap: 8px; }
+      .chat-header { padding: 11px; }
+      .chat-actions { width: 100%; }
+      .chat-actions button { flex: 1; }
+      .messages { padding: 12px; }
+      .composer { padding: 9px; }
     }
   </style>
 </head>
 
 <body>
 
-  <!-- ADMIN LOGIN -->
+  <form id="login" class="login" hidden>
+    <h2>🔐 Agent Inbox Login</h2>
 
-<form id="login" class="card login" hidden>
-  <h2>🔐 Agent Inbox Login</h2>
+    <input id="email"
+      type="email"
+      placeholder="Admin Email"
+      autocomplete="username"
+      required>
 
-  <input
-    id="email"
-    type="email"
-    placeholder="Admin Email"
-    autocomplete="username"
-    required
-  >
+    <input id="password"
+      type="password"
+      placeholder="Password"
+      autocomplete="current-password"
+      required>
 
-  <input
-    id="password"
-    type="password"
-    placeholder="Password"
-    autocomplete="current-password"
-    required
-  >
-
-  <button id="loginBtn" type="submit">লগইন</button>
-
-  <p id="loginError" class="mut err"></p>
-</form>
-
-  <!-- AGENT DASHBOARD -->
+    <button id="loginBtn" type="submit">লগইন</button>
+    <p id="loginError" class="error"></p>
+  </form>
 
   <div id="app" hidden>
 
     <header>
-            <a href="./index.html" >
-  <button type="button">Dashboard</button>
-</a>
-      <h1>👨‍💼 Nishat Fashion — Agent Inbox</h1>
+      <h1>👨‍💼 Nishat Fashion — Live Agent Inbox</h1>
 
-      <div class="right">
-        <span id="userEmail" class="mut" style="color:#fff"></span>
-        <button id="logoutBtn" class="ghost">
-          Logout
-        </button>
+      <div class="header-actions">
+        <span id="userEmail"></span>
+        <button id="refreshBtn" class="ghost">↻ Refresh</button>
+        <button id="logoutBtn" class="ghost">Logout</button>
       </div>
     </header>
 
-    <main>
+    <main class="workspace">
 
-      <section class="card">
-        <div class="toolbar">
-          <div>
-            <h2>Customer Handover</h2>
-            <div class="mut">
-              যেসব কাস্টমারের জন্য AI আপাতত বন্ধ আছে।
-            </div>
+      <!-- LEFT: CHAT WINDOW -->
+
+      <section class="chat-panel">
+
+        <div class="chat-header">
+          <div class="chat-title">
+            <h2 id="activeName">কোনো Customer নির্বাচন করা হয়নি</h2>
+            <p id="activeDetails">ডান পাশ থেকে Customer নির্বাচন করুন</p>
           </div>
 
-          <button id="refreshBtn" class="ghost">
-            ↻ Refresh
+          <div class="chat-actions">
+            <span id="aiStatus" class="pause-status"></span>
+            <button id="resumeBtn" class="green" hidden>
+              🤖 AI চালু করুন
+            </button>
+          </div>
+        </div>
+
+        <div id="chatNotice" class="notice" hidden></div>
+
+        <div id="messages" class="messages">
+          <div class="empty">
+            💬 Customer নির্বাচন করলে কথোপকথন এখানে দেখা যাবে।
+          </div>
+        </div>
+
+        <form id="composer" class="composer">
+          <input id="replyText"
+            type="text"
+            placeholder="আপনার Reply লিখুন..."
+            autocomplete="off"
+            disabled>
+
+          <button id="sendBtn" type="submit" disabled>
+            Send ➤
           </button>
-        </div>
+        </form>
+
       </section>
 
-      <section class="stats">
-        <div class="stat">
-          <span class="mut">মোট Handover</span>
-          <b id="totalCount">0</b>
+      <!-- RIGHT: CUSTOMER LIST -->
+
+      <aside class="customers-panel">
+
+        <div class="customers-heading">
+          <h2>📥 Customer List</h2>
+
+          <div class="stats">
+            <span>মোট <b id="totalCount">0</b></span>
+            <span>Unread <b id="unreadCount">0</b></span>
+          </div>
+
+          <div class="search-box">
+            <input id="searchCustomer"
+              type="search"
+              placeholder="Customer খুঁজুন...">
+          </div>
         </div>
 
-        <div class="stat">
-          <span class="mut">AI Pause</span>
-          <b id="pausedCount">0</b>
-        </div>
-      </section>
-
-      <section class="card">
-        <div class="toolbar">
-          <h2>📥 অপেক্ষমাণ কাস্টমার</h2>
-          <span id="lastUpdated" class="mut"></span>
-        </div>
-
-        <div id="statusMessage" class="message" hidden></div>
-
-        <div id="conversations" class="conversation-list">
+        <div id="customerList" class="customer-list">
           <div class="empty">তথ্য লোড হচ্ছে...</div>
         </div>
-      </section>
 
-      <p class="mut">
-        AI পুনরায় চালু করার আগে Agent-এর কথোপকথন শেষ করুন।
-        Agent-এর পাঠানো মেসেজ AI নিজে থেকে চালু করবে না।
-      </p>
+      </aside>
 
     </main>
   </div>
@@ -385,14 +547,31 @@ header a button:hover::before {
     const $ = (selector) =>
       document.querySelector(selector);
 
-    const app = initializeApp(CFG.firebase);
-    const auth = getAuth(app);
+    if (!CFG.firebase || !CFG.firebase.apiKey) {
+      $('#login').hidden = false;
+      $('#loginError').textContent =
+        'Firebase configuration পাওয়া যায়নি।';
+      throw new Error('Firebase configuration missing');
+    }
+
+    const firebaseApp = initializeApp(CFG.firebase);
+    const auth = getAuth(firebaseApp);
+
+    let conversations = [];
+    let selectedKey = '';
+    let selectedConversation = null;
 
     let refreshTimer = null;
-    let loading = false;
+    let messageTimer = null;
+    let loadingList = false;
+    let loadingMessages = false;
+    let sending = false;
+
+    const keyOf = (item) =>
+      `${item.pageId}:${item.psid}`;
 
     // --------------------------------------------------
-    // API HELPER
+    // API
     // --------------------------------------------------
 
     async function api(path, body = null, method = null) {
@@ -404,12 +583,10 @@ header a button:hover::before {
 
       const response = await fetch(path, {
         method: method || (body ? 'POST' : 'GET'),
-
         headers: {
           Authorization: 'Bearer ' + token,
           'Content-Type': 'application/json'
         },
-
         body: body ? JSON.stringify(body) : undefined
       });
 
@@ -424,12 +601,20 @@ header a button:hover::before {
       return result;
     }
 
+    function endpoint(item, suffix = '') {
+      return '/api/agent/conversations/' +
+        encodeURIComponent(item.pageId) + '/' +
+        encodeURIComponent(item.psid) +
+        suffix;
+    }
+
     // --------------------------------------------------
     // LOGIN
     // --------------------------------------------------
 
-    $('#login').onsubmit = async (e) => {
-  e.preventDefault();
+    $('#login').onsubmit = async (event) => {
+      event.preventDefault();
+
       $('#loginError').textContent = '';
 
       try {
@@ -438,15 +623,14 @@ header a button:hover::before {
           $('#email').value.trim(),
           $('#password').value
         );
-
       } catch (error) {
         $('#loginError').textContent =
           'Login failed: ' + error.message;
       }
     };
 
-    $('#logoutBtn').onclick = () => {
-      signOut(auth);
+    $('#logoutBtn').onclick = async () => {
+      await signOut(auth);
     };
 
     onAuthStateChanged(auth, (user) => {
@@ -454,9 +638,10 @@ header a button:hover::before {
       $('#app').hidden = !user;
 
       clearInterval(refreshTimer);
+      clearInterval(messageTimer);
 
       if (user) {
-        $('#userEmail').textContent = user.email;
+        $('#userEmail').textContent = user.email || '';
 
         loadConversations();
 
@@ -464,201 +649,495 @@ header a button:hover::before {
           loadConversations,
           5000
         );
+
+        messageTimer = setInterval(
+          () => {
+            if (selectedConversation) {
+              loadMessages(true);
+            }
+          },
+          3000
+        );
+      } else {
+        conversations = [];
+        selectedKey = '';
+        selectedConversation = null;
       }
     });
 
     // --------------------------------------------------
-    // HELPERS
+    // FORMAT HELPERS
     // --------------------------------------------------
 
-    function formatDate(timestamp) {
-      if (!timestamp) return 'সময় পাওয়া যায়নি';
+    function formatDate(value) {
+      if (!value) return '';
 
-      return new Date(timestamp).toLocaleString('bn-BD');
+      const date = new Date(Number(value));
+
+      if (Number.isNaN(date.getTime())) return '';
+
+      return date.toLocaleString('bn-BD', {
+        day: 'numeric',
+        month: 'short',
+        hour: 'numeric',
+        minute: '2-digit'
+      });
     }
 
-    function duration(timestamp) {
-      if (!timestamp) return 'অজানা';
+    function formatTime(value) {
+      if (!value) return '';
 
-      const seconds = Math.max(
-        0,
-        Math.floor((Date.now() - timestamp) / 1000)
-      );
+      const date = new Date(Number(value));
 
-      const hours = Math.floor(seconds / 3600);
-      const minutes = Math.floor((seconds % 3600) / 60);
+      if (Number.isNaN(date.getTime())) return '';
 
-      if (hours > 0) {
-        return `${hours} ঘণ্টা ${minutes} মিনিট`;
-      }
-
-      return `${minutes} মিনিট`;
+      return date.toLocaleTimeString('bn-BD', {
+        hour: 'numeric',
+        minute: '2-digit'
+      });
     }
 
-    function showStatus(message, isError = false) {
-      const box = $('#statusMessage');
+    function customerName(item) {
+      return String(
+        item.customerName || 'Customer'
+      ).trim() || 'Customer';
+    }
+
+    function showNotice(message, isError = false) {
+      const box = $('#chatNotice');
 
       box.hidden = !message;
       box.textContent = message || '';
-      box.className = 'message' + (isError ? ' err' : '');
+
+      box.style.background = isError
+        ? '#fef2f2'
+        : '#f0fdf4';
+
+      box.style.color = isError
+        ? '#b91c1c'
+        : '#166534';
     }
 
     // --------------------------------------------------
-    // CREATE CONVERSATION CARD
+    // CUSTOMER LIST
     // --------------------------------------------------
 
-    function conversationCard(item) {
-      const card = document.createElement('article');
+    function renderCustomers() {
+      const box = $('#customerList');
+      const search = $('#searchCustomer')
+        .value.trim().toLowerCase();
 
-      card.className = 'conversation';
+      const filtered = conversations.filter((item) => {
+        const searchable = [
+          item.customerName,
+          item.psid,
+          item.pageId,
+          item.lastMessageText
+        ].join(' ').toLowerCase();
 
-      const top = document.createElement('div');
-      top.className = 'conversation-top';
+        return searchable.includes(search);
+      });
 
-      const ids = document.createElement('div');
-      ids.className = 'ids';
+      box.replaceChildren();
 
-      const page = document.createElement('strong');
-      page.textContent = 'Facebook Page: ' + item.pageId;
+      $('#totalCount').textContent =
+        String(conversations.length);
 
-      const customer = document.createElement('span');
-      customer.textContent = 'Customer ID: ' + item.psid;
-
-      const handover = document.createElement('span');
-      handover.className = 'mut';
-      handover.textContent =
-        'Handover: ' + formatDate(item.handoverAt);
-
-      const elapsed = document.createElement('span');
-      elapsed.className = 'mut';
-      elapsed.textContent =
-        'অপেক্ষার সময়: ' + duration(item.handoverAt);
-
-      ids.append(page, customer, handover, elapsed);
-
-      const badge = document.createElement('span');
-      badge.className = 'status';
-      badge.textContent = 'AI PAUSED';
-
-      top.append(ids, badge);
-
-      const actions = document.createElement('div');
-      actions.className = 'toolbar';
-
-      const button = document.createElement('button');
-      button.className = 'success';
-      button.textContent = '🤖 AI চালু করুন';
-
-      button.onclick = async () => {
-        const confirmed = confirm(
-          'এই কাস্টমারের জন্য AI আবার চালু করবেন?'
+      $('#unreadCount').textContent =
+        String(
+          conversations.reduce(
+            (sum, item) =>
+              sum + Number(item.unreadCount || 0),
+            0
+          )
         );
 
-        if (!confirmed) return;
+      if (!filtered.length) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = conversations.length
+          ? 'কোনো Customer পাওয়া যায়নি।'
+          : 'এখনো কোনো Conversation নেই।';
 
-        button.disabled = true;
-        button.textContent = 'চালু হচ্ছে...';
+        box.append(empty);
+        return;
+      }
 
-        try {
-          await api(
-            `/api/agent/conversations/${encodeURIComponent(item.pageId)}/${encodeURIComponent(item.psid)}/resume`,
-            {},
-            'POST'
-          );
+      filtered.forEach((item) => {
+        const button = document.createElement('button');
+        button.className = 'customer-item';
 
-          showStatus(
-            '✔ AI চালু হয়েছে। কাস্টমার পরবর্তী মেসেজ দিলে Bot উত্তর দেবে।'
-          );
-
-          await loadConversations();
-
-        } catch (error) {
-          showStatus(
-            'AI চালু করা যায়নি: ' + error.message,
-            true
-          );
-
-          button.disabled = false;
-          button.textContent = '🤖 AI চালু করুন';
+        if (keyOf(item) === selectedKey) {
+          button.classList.add('active');
         }
-      };
 
-      actions.append(button);
+        const avatar = document.createElement('div');
+        avatar.className = 'avatar';
+        avatar.textContent =
+          customerName(item).charAt(0).toUpperCase();
 
-      card.append(top, actions);
+        const info = document.createElement('div');
+        info.className = 'customer-info';
 
-      return card;
+        const name = document.createElement('div');
+        name.className = 'customer-name';
+        name.textContent = customerName(item);
+
+        const preview = document.createElement('div');
+        preview.className = 'last-message';
+        preview.textContent =
+          item.lastMessageText || 'মেসেজ নেই';
+
+        const side = document.createElement('div');
+        side.className = 'customer-side';
+
+        const time = document.createElement('div');
+        time.className = 'customer-time';
+        time.textContent = formatTime(item.lastMessageAt);
+
+        side.append(time);
+
+        const unread = Number(item.unreadCount || 0);
+
+        if (unread > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'unread';
+          badge.textContent = unread > 99 ? '99+' : String(unread);
+          side.append(badge);
+        }
+
+        info.append(name, preview);
+        button.append(avatar, info, side);
+
+        button.onclick = () => selectConversation(item);
+
+        box.append(button);
+      });
     }
 
     // --------------------------------------------------
-    // LOAD HANDOVER CONVERSATIONS
+    // LOAD CONVERSATIONS
     // --------------------------------------------------
 
     async function loadConversations() {
-      if (!auth.currentUser || loading) return;
+      if (!auth.currentUser || loadingList) return;
 
-      loading = true;
-
-      $('#refreshBtn').disabled = true;
+      loadingList = true;
 
       try {
         const result = await api(
-          '/api/agent/conversations'
+          '/api/agent/conversations?limit=200'
         );
 
-        const conversations = Array.isArray(
-          result.conversations
-        )
+        conversations = Array.isArray(result.conversations)
           ? result.conversations
           : [];
 
-        const box = $('#conversations');
-
-        box.replaceChildren();
-
-        $('#totalCount').textContent =
-          String(conversations.length);
-
-        $('#pausedCount').textContent =
-          String(conversations.length);
-
-        if (!conversations.length) {
-          const empty = document.createElement('div');
-
-          empty.className = 'empty';
-          empty.textContent =
-            '🎉 বর্তমানে কোনো Customer Handover অপেক্ষমাণ নেই।';
-
-          box.append(empty);
-
-        } else {
-          conversations.forEach((item) => {
-            box.append(conversationCard(item));
-          });
-        }
-
-        $('#lastUpdated').textContent =
-          'সর্বশেষ আপডেট: ' +
-          new Date().toLocaleTimeString('bn-BD');
-
-      } catch (error) {
-        showStatus(
-          'Inbox লোড করা যায়নি: ' + error.message,
-          true
+        conversations.sort(
+          (a, b) =>
+            Number(b.lastMessageAt || 0) -
+            Number(a.lastMessageAt || 0)
         );
 
+        renderCustomers();
+
+        if (selectedKey) {
+          const updated = conversations.find(
+            (item) => keyOf(item) === selectedKey
+          );
+
+          if (updated) {
+            selectedConversation = updated;
+            updateChatHeader();
+          }
+        }
+
+      } catch (error) {
+        showNotice(
+          'Customer List লোড করা যায়নি: ' + error.message,
+          true
+        );
       } finally {
-        loading = false;
-        $('#refreshBtn').disabled = false;
+        loadingList = false;
       }
     }
 
     // --------------------------------------------------
-    // MANUAL REFRESH
+    // SELECT CUSTOMER
     // --------------------------------------------------
+
+    async function selectConversation(item) {
+      selectedConversation = item;
+      selectedKey = keyOf(item);
+
+      renderCustomers();
+      updateChatHeader();
+
+      $('#replyText').disabled = false;
+      $('#sendBtn').disabled = false;
+
+      await loadMessages(false);
+
+      try {
+        await api(
+          endpoint(item, '/read'),
+          {},
+          'POST'
+        );
+
+        item.unreadCount = 0;
+        renderCustomers();
+
+      } catch (error) {
+        console.error('Mark read failed:', error);
+      }
+    }
+
+    function updateChatHeader() {
+      if (!selectedConversation) return;
+
+      const item = selectedConversation;
+
+      $('#activeName').textContent =
+        customerName(item);
+
+      $('#activeDetails').textContent =
+        'Customer ID: ' + item.psid +
+        '  |  Facebook Page: ' + item.pageId;
+
+      const paused =
+        item.handover && item.handover.on === true;
+
+      $('#aiStatus').textContent = paused
+        ? '● AI PAUSED'
+        : '● AI ACTIVE';
+
+      $('#resumeBtn').hidden = !paused;
+    }
+
+    // --------------------------------------------------
+    // MESSAGE RENDER
+    // --------------------------------------------------
+
+    function createMessage(message) {
+      const outbound =
+        message.direction === 'outbound';
+
+      const row = document.createElement('div');
+
+      row.className =
+        'message-row ' +
+        (outbound ? 'outbound' : 'customer');
+
+      const sender = document.createElement('div');
+      sender.className = 'message-sender';
+
+      const senderType = message.senderType || '';
+
+      if (senderType === 'agent') {
+        sender.textContent = '👨‍💼 Agent';
+      } else if (senderType === 'bot') {
+        sender.textContent = '🤖 AI Bot';
+      } else if (senderType === 'customer') {
+        sender.textContent = 'Customer';
+      } else {
+        sender.textContent = senderType || 'Message';
+      }
+
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      bubble.textContent = message.text || '';
+
+      if (Array.isArray(message.attachments)) {
+        message.attachments.forEach((attachment) => {
+          if (!attachment.url) return;
+
+          const link = document.createElement('a');
+          link.className = 'attachment';
+          link.href = attachment.url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+
+          link.textContent =
+            attachment.type === 'image'
+              ? '🖼️ ছবি দেখুন'
+              : '📎 ' + (attachment.name || 'Attachment');
+
+          bubble.append(link);
+        });
+      }
+
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      meta.textContent = formatDate(message.createdAt);
+
+      row.append(sender, bubble, meta);
+
+      return row;
+    }
+
+    // --------------------------------------------------
+    // LOAD MESSAGE HISTORY
+    // --------------------------------------------------
+
+    async function loadMessages(silent = false) {
+      if (
+        !auth.currentUser ||
+        !selectedConversation ||
+        loadingMessages
+      ) return;
+
+      loadingMessages = true;
+
+      const box = $('#messages');
+
+      try {
+        const result = await api(
+          endpoint(selectedConversation, '/messages?limit=200')
+        );
+
+        const messages = Array.isArray(result.messages)
+          ? result.messages
+          : [];
+
+        const previousLast = box.lastElementChild;
+        const wasNearBottom =
+          box.scrollHeight - box.scrollTop - box.clientHeight < 100;
+
+        const oldCount = box.children.length;
+
+        box.replaceChildren();
+
+        if (!messages.length) {
+          const empty = document.createElement('div');
+          empty.className = 'empty';
+          empty.textContent = 'এই Conversation-এ কোনো মেসেজ নেই।';
+          box.append(empty);
+        } else {
+          messages.forEach((message) => {
+            box.append(createMessage(message));
+          });
+        }
+
+        if (!silent || wasNearBottom || oldCount !== messages.length) {
+          box.scrollTop = box.scrollHeight;
+        }
+
+      } catch (error) {
+        if (!silent) {
+          box.replaceChildren();
+
+          const empty = document.createElement('div');
+          empty.className = 'empty error';
+          empty.textContent =
+            'Message লোড করা যায়নি: ' + error.message;
+
+          box.append(empty);
+        }
+      } finally {
+        loadingMessages = false;
+      }
+    }
+
+    // --------------------------------------------------
+    // SEND AGENT REPLY
+    // --------------------------------------------------
+
+    $('#composer').onsubmit = async (event) => {
+      event.preventDefault();
+
+      if (!selectedConversation || sending) return;
+
+      const input = $('#replyText');
+      const text = input.value.trim();
+
+      if (!text) return;
+
+      sending = true;
+      $('#sendBtn').disabled = true;
+
+      try {
+        const result = await api(
+          endpoint(selectedConversation, '/messages'),
+          { text },
+          'POST'
+        );
+
+        input.value = '';
+
+        showNotice(
+          result.message ||
+          'Reply সফলভাবে পাঠানো হয়েছে।'
+        );
+
+        await loadMessages(false);
+        await loadConversations();
+
+      } catch (error) {
+        showNotice(
+          'Reply পাঠানো যায়নি: ' + error.message,
+          true
+        );
+      } finally {
+        sending = false;
+        $('#sendBtn').disabled = !selectedConversation;
+        input.focus();
+      }
+    };
+
+    // --------------------------------------------------
+    // MANUAL AI RESUME
+    // --------------------------------------------------
+
+    $('#resumeBtn').onclick = async () => {
+      if (!selectedConversation) return;
+
+      const confirmed = confirm(
+        'এই Customer-এর জন্য AI আবার চালু করবেন?'
+      );
+
+      if (!confirmed) return;
+
+      const button = $('#resumeBtn');
+      button.disabled = true;
+      button.textContent = 'চালু হচ্ছে...';
+
+      try {
+        const result = await api(
+          endpoint(selectedConversation, '/resume'),
+          {},
+          'POST'
+        );
+
+        showNotice(
+          result.message || 'AI চালু হয়েছে।'
+        );
+
+        await loadConversations();
+
+      } catch (error) {
+        showNotice(
+          'AI চালু করা যায়নি: ' + error.message,
+          true
+        );
+      } finally {
+        button.disabled = false;
+        button.textContent = '🤖 AI চালু করুন';
+      }
+    };
+
+    // --------------------------------------------------
+    // SEARCH + REFRESH
+    // --------------------------------------------------
+
+    $('#searchCustomer').oninput = renderCustomers;
 
     $('#refreshBtn').onclick = () => {
       loadConversations();
+
+      if (selectedConversation) {
+        loadMessages(false);
+      }
     };
 
   </script>
