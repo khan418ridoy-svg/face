@@ -1,3 +1,4 @@
+
 'use strict';
 
 /**
@@ -425,19 +426,12 @@ async function askGemini({ session, products, index, text, images }) {
     zone: o.zone,
   };
 
-  const chat = session.history
-    .slice(-8)
-    .map(
-      (h) =>
-        `${h.role === 'user' ? 'Customer' : 'Bot'}: ${h.text}`
-    )
-    .join('\n');
+  // Conversation transcript is intentionally not stored or sent to Gemini.
 
   const prompt =
     `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
     `ORDER_STATE: ${JSON.stringify(state)}\n` +
     `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
-    `RECENT CHAT:\n${chat}\n\n` +
     `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
 
   const parts = [
@@ -706,7 +700,7 @@ async function decide({
     payload === 'COLLECTIONS' ||
     (needMenu &&
       isGreeting &&
-      (!session.history.length || payload === 'GET_STARTED'))
+      (!session.lastShownProducts?.length || payload === 'GET_STARTED'))
   ) {
     return {
       text: T.welcome,
@@ -1201,6 +1195,9 @@ async function handleIncoming(ev) {
 
     const session = await loadSession(pageId, psid);
 
+    // পুরোনো transcript load হলেও আর ব্যবহার বা পুনরায় save হবে না।
+    delete session.history;
+
     tr.end('load_page');
 
     if (session.handover.on) {
@@ -1236,9 +1233,8 @@ async function handleIncoming(ev) {
       sessionActive: active,
     });
 
-    if (!active) {
-      session.history = [];
-    }
+    // Session state থাকবে, কিন্তু Message transcript থাকবে না।
+    delete session.history;
 
     session.lastActive = Date.now();
 
@@ -1270,19 +1266,8 @@ async function handleIncoming(ev) {
 
     tr.end('gemini');
 
-    session.history.push(
-      {
-        role: 'user',
-        text: (text || payload).slice(0, 300),
-      },
-      {
-        role: 'bot',
-        text: result.text.slice(0, 300),
-      }
-    );
-
-    session.history = session.history.slice(-12);
-
+    // শুধু প্রয়োজনীয় Session ও Order State Save হবে।
+    delete session.history;
     await saveSession(pageId, psid, session);
 
     tr.begin('reply');
@@ -1360,6 +1345,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   const session = await loadSession(pageId, psid);
+  delete session.history;
 
   session.handover = {
     on: true,
