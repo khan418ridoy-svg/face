@@ -72,28 +72,27 @@ const T = {
   },
 };
 
+// Main Quick Replies
+// সেরা প্রোডাক্ট অপশন সরানো হয়েছে।
 const MAIN_QR = [
-  { title: '🛍️ সেরা প্রোডাক্ট', payload: 'Q_BEST' },
   { title: 'দাম', payload: 'Q_PRICE' },
   { title: 'অর্ডার করব', payload: 'Q_ORDER' },
   { title: 'ডেলিভারি চার্জ', payload: 'Q_DELIVERY' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
+// No Stock Quick Replies
+// বাজেট ও নতুন কালেকশন অপশন সরানো হয়েছে।
 const NO_STOCK_QR = [
-  { title: '🛍️ নতুন কালেকশন', payload: 'Q_BEST' },
   { title: '👖 Pant দেখান', payload: 'Q_PANT' },
-  { title: '💰 বাজেট বলব', payload: 'Q_BUDGET' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
 const QR_TEXT = {
-  Q_BEST: 'নতুন কালেকশন ও সেরা প্রোডাক্ট দেখান',
   Q_PRICE: 'দাম কত?',
   Q_ORDER: 'আমি অর্ডার করতে চাই',
   Q_DELIVERY: 'ডেলিভারি চার্জ কত?',
   Q_PANT: 'Pant দেখান',
-  Q_BUDGET: 'আমার বাজেটের মধ্যে প্রোডাক্ট দেখান',
 };
 
 const ORDER_QR = [
