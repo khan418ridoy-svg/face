@@ -1,4 +1,3 @@
-
 'use strict';
 
 /**
@@ -29,7 +28,6 @@ const trace = require('./trace.service');
 
 const PHONE_RE = /^01[3-9]\d{8}$/;
 
-// Handover duration .env থেকে নিয়ন্ত্রিত হবে।
 const HANDOVER_HOURS = Number(process.env.HANDOVER_HOURS);
 const HANDOVER_MS =
   (Number.isFinite(HANDOVER_HOURS) && HANDOVER_HOURS > 0
@@ -72,7 +70,6 @@ const T = {
   },
 };
 
-// Main Quick Replies
 const MAIN_QR = [
   { title: 'দাম', payload: 'Q_PRICE' },
   { title: 'অর্ডার করব', payload: 'Q_ORDER' },
@@ -80,7 +77,6 @@ const MAIN_QR = [
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
-// No Stock Quick Replies
 const NO_STOCK_QR = [
   { title: '👖 Pant দেখান', payload: 'Q_PANT' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
@@ -152,7 +148,7 @@ Rules:
 - variantSku shudhu CATALOG-er "vs" theke.
 - zone: ঢাকার ভেতরে হলে "inside", বাইরে হলে "outside"।
 - Customer manush-er sathe kotha bolte chaile intent "handover".
-- Delivery charge: ঢাকার ভেতরে \${DELIVERY.inside} টাকা, ঢাকার বাইরে \${DELIVERY.outside} টাকা। এই প্রশ্নে সরাসরি উত্তর দেবে, কখনো handover intent দেবে না।
+- Delivery charge: ঢাকার ভেতরে ${DELIVERY.inside} টাকা, ঢাকার বাইরে ${DELIVERY.outside} টাকা। এই প্রশ্নে সরাসরি উত্তর দেবে, কখনো handover intent দেবে না।
 - Customer আগে দেখানো একটিমাত্র product-এর পর order korte chai বললে সেই product-টাই বুঝবে; আবার product-এর নাম জিজ্ঞেস করবে না।
 - extract/search-er field-e shudhu customer ja bolechhe tai; na bolle khali/null.
 `;
@@ -226,7 +222,7 @@ function priceOrder(o, index) {
     const hit = index.get(UP(item.variantSku));
 
     if (!hit) {
-      problems.push(\`\${item.variantSku} পাওয়া যায়নি\`);
+      problems.push(`${item.variantSku} পাওয়া যায়নি`);
       continue;
     }
 
@@ -235,7 +231,7 @@ function priceOrder(o, index) {
 
     if ((v.stock ?? 0) < item.qty) {
       problems.push(
-        \`\${p.name || p.title} (\${labelOf(v)}) স্টকে আছে \${v.stock ?? 0}টি\`
+        `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${v.stock ?? 0}টি`
       );
     }
 
@@ -269,37 +265,37 @@ function priceOrder(o, index) {
 function summaryText(o, priced) {
   const lines = priced.lines.map(
     (line, i) =>
-      \`\${i + 1}) \${line.name}\${
+      `${i + 1}) ${line.name}${
         line.color || line.size
-          ? \` (\${[line.color, line.size].filter(Boolean).join('/')})\`
+          ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
           : ''
-      } x\${line.qty} = \${line.lineTotal}৳\`
+      } x${line.qty} = ${line.lineTotal}৳`
   );
 
   return [
     '🧾 আপনার অর্ডার:',
     ...lines,
     '',
-    \`সাবটোটাল: \${priced.subtotal}৳\`,
-    \`ডেলিভারি চার্জ: \${priced.delivery}৳\`,
-    \`মোট: \${priced.total}৳\`,
+    `সাবটোটাল: ${priced.subtotal}৳`,
+    `ডেলিভারি চার্জ: ${priced.delivery}৳`,
+    `মোট: ${priced.total}৳`,
     '',
-    \`নাম: \${o.name}\`,
-    \`ফোন: \${o.phone}\`,
-    \`ঠিকানা: \${o.address}\`,
+    `নাম: ${o.name}`,
+    `ফোন: ${o.phone}`,
+    `ঠিকানা: ${o.address}`,
     '',
     'সব ঠিক থাকলে কনফার্ম করুন 👇',
-  ].join('\\n');
+  ].join('\n');
 }
 
 const makeOrderId = () =>
-  \`NF\${new Date()
+  `NF${new Date()
     .toISOString()
     .slice(2, 10)
-    .replace(/-/g, '')}-\${Math.random()
+    .replace(/-/g, '')}-${Math.random()
     .toString(36)
     .slice(2, 6)
-    .toUpperCase()}\`;
+    .toUpperCase()}`;
 
 function nextStep(session, index, lead) {
   const o = session.order;
@@ -307,7 +303,7 @@ function nextStep(session, index, lead) {
 
   if (missing.length) {
     return {
-      text: \`\${lead}\\n\${T.ask[missing[0]]}\`,
+      text: `${lead}\n${T.ask[missing[0]]}`,
       qr: ORDER_QR,
     };
   }
@@ -349,7 +345,7 @@ function addVariant(session, p, v) {
     name: p.name || p.title || '',
   };
 
-  return \`✅ \${p.name || p.title} (\${labelOf(v)}) যোগ হয়েছে — \${cat.priceOf(p, v)}৳\`;
+  return `✅ ${p.name || p.title} (${labelOf(v)}) যোগ হয়েছে — ${cat.priceOf(p, v)}৳`;
 }
 
 function variantPicker(p, variants) {
@@ -359,7 +355,7 @@ function variantPicker(p, variants) {
 
   if (colors.length > 1) {
     return {
-      text: \`\${p.name || p.title} (কোড: \${p.sku}) — কোন রঙটি নিতে চান?\`,
+      text: `${p.name || p.title} (কোড: ${p.sku}) — কোন রঙটি নিতে চান?`,
       qr: colors.slice(0, 13).map((color) => {
         const first = variants.find((v) => String(v.color || '').trim() === color);
         return {
@@ -371,7 +367,7 @@ function variantPicker(p, variants) {
   }
 
   return {
-    text: \`\${p.name || p.title} — কোন সাইজটি নিতে চান?\`,
+    text: `${p.name || p.title} — কোন সাইজটি নিতে চান?`,
     qr: variants.slice(0, 13).map((v) => ({
       title: String(v.size || labelOf(v)).slice(0, 20),
       payload: 'VAR:' + v.variantSku,
@@ -402,7 +398,7 @@ function deliveryAnswer(zone) {
   const area = zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
 
   return {
-    text: \`\${area} ডেলিভারি চার্জ \${amount} টাকা। 😊 আর কিছু জানতে চান?\`,
+    text: `${area} ডেলিভারি চার্জ ${amount} টাকা। 😊 আর কিছু জানতে চান?`,
     qr: MAIN_QR,
   };
 }
@@ -433,16 +429,16 @@ async function askGemini({ session, products, index, text, images }) {
     .slice(-8)
     .map(
       (h) =>
-        \`\${h.role === 'user' ? 'Customer' : 'Bot'}: \${h.text}\`
+        `${h.role === 'user' ? 'Customer' : 'Bot'}: ${h.text}`
     )
-    .join('\\n');
+    .join('\n');
 
   const prompt =
-    \`CATALOG:\\n\${JSON.stringify(cat.compact(products))}\\n\\n\` +
-    \`ORDER_STATE: \${JSON.stringify(state)}\\n\` +
-    \`MISSING: \${JSON.stringify(missingOf(o))}\\n\\n\` +
-    \`RECENT CHAT:\\n\${chat}\\n\\n\` +
-    \`CUSTOMER: \${text || '(ছবি পাঠিয়েছে)'}\`;
+    `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
+    `ORDER_STATE: ${JSON.stringify(state)}\n` +
+    `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
+    `RECENT CHAT:\n${chat}\n\n` +
+    `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
 
   const parts = [
     { text: prompt },
@@ -577,7 +573,7 @@ async function confirmOrder({
       fb.sendMessage(
         cfg.accessToken,
         process.env.ADMIN_PSID,
-        \`🛒 নতুন অর্ডার \${orderId}\\n\${o.name} - \${o.phone}\\nমোট \${priced.total}৳\`
+        `🛒 নতুন অর্ডার ${orderId}\n${o.name} - ${o.phone}\nমোট ${priced.total}৳`
       ).catch(() => {});
     }
   }
@@ -589,11 +585,11 @@ async function confirmOrder({
 
   return {
     text:
-      \`✅ আপনার অর্ডার কনফার্ম হয়েছে!\\n\` +
-      \`অর্ডার আইডি: \${orderId}\\n\` +
-      \`মোট: \${priced.total}৳\\n\` +
-      \`আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚\` +
-      (dry ? '\\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
+      `✅ আপনার অর্ডার কনফার্ম হয়েছে!\n` +
+      `অর্ডার আইডি: ${orderId}\n` +
+      `মোট: ${priced.total}৳\n` +
+      `আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚` +
+      (dry ? '\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
 
     qr: [],
     orderId,
@@ -639,7 +635,6 @@ async function decide({
     session.collectionId = null;
   }
 
-  // Customer requests human agent.
   if (payload === 'Q_HUMAN') {
     session.handover = {
       on: true,
@@ -682,12 +677,11 @@ async function decide({
         : allowed.find((collection) => collection.id === id)?.name || id;
 
     return {
-      text: \`\${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?\`,
+      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
       qr: qrMain,
     };
   }
 
-  // Delivery-charge replies must work even if the product cache is empty.
   if (QR_TEXT[payload]) text = QR_TEXT[payload];
 
   if (payload === 'DELIVERY:inside' || payload === 'DELIVERY:outside') {
@@ -831,7 +825,7 @@ async function decide({
     }
 
     return {
-      text: \`\${selected.p.name || selected.p.title} — \${selected.v.color} রঙের কোন সাইজটি নিতে চান?\`,
+      text: `${selected.p.name || selected.p.title} — ${selected.v.color} রঙের কোন সাইজটি নিতে চান?`,
 
       qr: sameColor.slice(0, 13).map((variant) => ({
         title: String(variant.size || labelOf(variant)).slice(0, 20),
@@ -878,7 +872,6 @@ async function decide({
     });
   }
 
-  // Continue ordering from the most recently displayed product cards.
   const orderRequest =
     /(অর্ডার\s*(করতে|করব|দিতে)|নিতে\s*চাই|কিনতে\s*চাই|order\s*(korte|korbo|dibo)|buy\s*it)/i.test(
       String(text)
@@ -1136,7 +1129,7 @@ async function deliver(cfg, psid, pageId, result, dry, out) {
   if (dry) return;
 
   const mark = () =>
-    recentBot.set(\`\${pageId}_\${psid}\`, Date.now());
+    recentBot.set(`${pageId}_${psid}`, Date.now());
 
   mark();
 
@@ -1210,7 +1203,6 @@ async function handleIncoming(ev) {
 
     tr.end('load_page');
 
-    // Handover চালু থাকলে নির্দিষ্ট Customer-এর জন্য AI pause থাকবে।
     if (session.handover.on) {
       const handoverAt = Number(session.handover.at || 0);
 
@@ -1226,7 +1218,6 @@ async function handleIncoming(ev) {
         return null;
       }
 
-      // .env-এ নির্ধারিত সময় শেষ হলে AI আবার চালু হবে।
       session.handover = {
         on: false,
         at: 0,
@@ -1351,7 +1342,6 @@ async function handleIncoming(ev) {
   return out;
 }
 
-// Page Inbox থেকে Agent reply দিলে AI ওই Customer-এর জন্য pause হবে।
 async function markHandover(pageId, psid, echo = {}) {
   if (echo.metadata === 'BOT') return;
 
@@ -1363,7 +1353,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   if (
-    Date.now() - (recentBot.get(\`\${pageId}_\${psid}\`) || 0) <
+    Date.now() - (recentBot.get(`${pageId}_${psid}`) || 0) <
     6000
   ) {
     return;
