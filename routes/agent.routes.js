@@ -14,6 +14,7 @@ const {
   loadSession,
   saveSession,
   resumeAI,
+  HANDOVER_TTL_MS,
 } = require('../services/bot/session.service');
 
 const {
@@ -72,7 +73,6 @@ router.use(async (req, res, next) => {
     }
 
     req.user = decoded;
-
     next();
 
   } catch (error) {
@@ -107,7 +107,7 @@ function handleError(res, error) {
 }
 
 // --------------------------------------------------
-// GET CONVERSATIONS
+// GET CONVERSATIONS WITH REAL AI STATUS
 // --------------------------------------------------
 
 router.get('/conversations', async (req, res) => {
@@ -126,10 +126,41 @@ router.get('/conversations', async (req, res) => {
       limit,
     });
 
+    // প্রতিটি Customer-এর botSessions থেকে AI Status আনুন।
+    const enriched = await Promise.all(
+      conversations.map(async (item) => {
+        const session = await loadSession(
+          item.pageId,
+          item.psid
+        );
+
+        const handoverAt = Number(
+          session.handover?.at || 0
+        );
+
+        const stillPaused =
+          session.handover?.on === true &&
+          handoverAt > 0 &&
+          Date.now() - handoverAt < HANDOVER_TTL_MS;
+
+        return {
+          ...item,
+
+          handover: {
+            on: stillPaused,
+            at: stillPaused ? handoverAt : 0,
+          },
+
+          handoverAt: stillPaused ? handoverAt : 0,
+          aiPaused: stillPaused,
+        };
+      })
+    );
+
     return res.json({
       success: true,
-      conversations,
-      total: conversations.length,
+      conversations: enriched,
+      total: enriched.length,
     });
 
   } catch (error) {
@@ -300,7 +331,6 @@ router.post(
         result.message_id || ''
       );
 
-      // Facebook সফলভাবে গ্রহণ করার পরই History-তে save।
       await saveMessage({
         pageId,
         psid,
@@ -311,7 +341,7 @@ router.post(
         agentId: req.user?.uid || req.user?.email || '',
       });
 
-      // Agent reply দেওয়ার পর AI pause থাকবে।
+      // Agent reply দিলে AI Pause থাকবে।
       const session = await loadSession(pageId, psid);
 
       session.handover = {
