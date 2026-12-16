@@ -8,56 +8,86 @@ module.exports = function verifySignature(req, res, next) {
   const signature = req.get('x-hub-signature-256') || '';
   const rawBody = req.rawBody;
 
-  console.log('[FACEBOOK WEBHOOK SIGNATURE CHECK]', {
-    method: req.method,
-    path: req.originalUrl,
-    secretConfigured: Boolean(secret),
-    signatureReceived: Boolean(signature),
-    rawBodyAvailable: Boolean(rawBody),
-    rawBodyLength: rawBody?.length || 0,
-  });
+  // --------------------------------------------------
+  // 1. SECRET CONFIGURATION CHECK
+  // --------------------------------------------------
 
-  // META_APP_SECRET না থাকলে আগের নিয়মেই Request allow হবে।
-  if (!secret) {
-    console.warn(
-      '[FACEBOOK WEBHOOK] META_APP_SECRET is not configured.'
+  // Secret না থাকলে request কখনো allow করা হবে না।
+  if (
+    typeof secret !== 'string' ||
+    !secret.trim()
+  ) {
+    console.error(
+      '[FACEBOOK WEBHOOK SECURITY] META_APP_SECRET is missing.'
     );
 
-    return next();
+    return res.status(503).json({
+      success: false,
+      error: 'Webhook security is not configured.',
+    });
   }
 
-  if (!signature || !rawBody) {
-    console.error(
-      '[FACEBOOK WEBHOOK] Signature or raw body missing.'
+  // --------------------------------------------------
+  // 2. SIGNATURE FORMAT CHECK
+  // --------------------------------------------------
+
+  // Expected format: sha256=64-character-hex
+  const signaturePattern = /^sha256=[a-f0-9]{64}$/i;
+
+  if (
+    !signaturePattern.test(signature) ||
+    !Buffer.isBuffer(rawBody)
+  ) {
+    console.warn(
+      '[FACEBOOK WEBHOOK SECURITY] Invalid signature or raw body missing.'
     );
 
     return res.sendStatus(403);
   }
 
-  const expected =
+  // --------------------------------------------------
+  // 3. GENERATE EXPECTED SIGNATURE
+  // --------------------------------------------------
+
+  const expectedSignature =
     'sha256=' +
     crypto
       .createHmac('sha256', secret)
       .update(rawBody)
       .digest('hex');
 
-  const receivedBuffer = Buffer.from(signature);
-  const expectedBuffer = Buffer.from(expected);
+  // --------------------------------------------------
+  // 4. TIMING-SAFE SIGNATURE COMPARISON
+  // --------------------------------------------------
 
-  if (
-    receivedBuffer.length !== expectedBuffer.length ||
-    !crypto.timingSafeEqual(receivedBuffer, expectedBuffer)
-  ) {
-    console.error(
-      '[FACEBOOK WEBHOOK] Signature verification FAILED.'
+  const receivedBuffer = Buffer.from(signature, 'utf8');
+  const expectedBuffer = Buffer.from(
+    expectedSignature,
+    'utf8'
+  );
+
+  const signatureValid =
+    receivedBuffer.length === expectedBuffer.length &&
+    crypto.timingSafeEqual(
+      receivedBuffer,
+      expectedBuffer
+    );
+
+  if (!signatureValid) {
+    console.warn(
+      '[FACEBOOK WEBHOOK SECURITY] Signature verification failed.'
     );
 
     return res.sendStatus(403);
   }
 
+  // --------------------------------------------------
+  // 5. VERIFIED REQUEST
+  // --------------------------------------------------
+
   console.log(
-    '[FACEBOOK WEBHOOK] Signature verification PASSED.'
+    '[FACEBOOK WEBHOOK SECURITY] Signature verification passed.'
   );
 
-  next();
+  return next();
 };
