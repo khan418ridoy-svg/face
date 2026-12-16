@@ -2,1145 +2,592 @@
 <!doctype html>
 <html lang="bn">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Agent Live Inbox | Nishat Fashion</title>
-
-  <style>
-    :root {
-      --bg: #f3f5f9;
-      --card: #fff;
-      --text: #202534;
-      --muted: #737b8c;
-      --border: #e4e8f0;
-      --primary: #6d28d9;
-      --green: #16a34a;
-      --red: #dc2626;
-      --customer: #eef0f6;
-      --agent: #6d28d9;
-    }
-
-    * { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      font: 14px/1.5 system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-    }
-
-    button, input { font: inherit; }
-
-    button {
-      cursor: pointer;
-      border: 0;
-      border-radius: 9px;
-      padding: 10px 14px;
-      background: var(--primary);
-      color: #fff;
-    }
-
-    button:disabled {
-      opacity: .5;
-      cursor: not-allowed;
-    }
-
-    button.ghost {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-    }
-
-    button.green { background: var(--green); }
-
-    input {
-      width: 100%;
-      border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 11px 12px;
-      outline: none;
-      background: var(--card);
-      color: var(--text);
-    }
-
-    input:focus {
-      border-color: var(--primary);
-    }
-
-    [hidden] { display: none !important; }
-
-    .muted { color: var(--muted); }
-    .error { color: var(--red); }
-
-    header {
-      min-height: 64px;
-      padding: 12px 20px;
-      background: linear-gradient(100deg,#5b21b6,#9333ea);
-      color: #fff;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    header h1 {
-      margin: 0;
-      font-size: 18px;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    header .ghost {
-      color: #fff;
-      border-color: #ffffff70;
-    }
-
-    .login {
-      max-width: 390px;
-      margin: 12vh auto;
-      padding: 24px;
-      display: grid;
-      gap: 13px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-    }
-
-    .login h2 { margin: 0; }
-
-    .login button { width: 100%; }
-
-    .workspace {
-      height: calc(100dvh - 64px);
-      min-height: 500px;
-      padding: 14px;
-      display: grid;
-      grid-template-columns: minmax(0,1fr) 350px;
-      gap: 14px;
-    }
-
-    .chat-panel, .customers-panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    .chat-panel {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .chat-header {
-      padding: 14px 17px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-
-    .chat-title {
-      min-width: 0;
-    }
-
-    .chat-title h2 {
-      margin: 0;
-      font-size: 16px;
-    }
-
-    .chat-title p {
-      margin: 3px 0 0;
-      font-size: 12px;
-      color: var(--muted);
-      overflow-wrap: anywhere;
-    }
-
-    .chat-actions {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .chat-actions button {
-      font-size: 12px;
-      padding: 8px 11px;
-    }
-
-    .pause-status {
-      color: var(--green);
-      font-size: 12px;
-      font-weight: 600;
-    }
-
-    .messages {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-      padding: 18px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      background:
-        linear-gradient(#f7f8fb,#f7f8fb);
-    }
-
-    .empty {
-      margin: auto;
-      padding: 25px;
-      text-align: center;
-      color: var(--muted);
-    }
-
-    .message-row {
-      display: flex;
-      flex-direction: column;
-      max-width: min(75%,650px);
-      gap: 4px;
-    }
-
-    .message-row.customer {
-      align-self: flex-start;
-    }
-
-    .message-row.outbound {
-      align-self: flex-end;
-      align-items: flex-end;
-    }
-
-    .message-bubble {
-      padding: 10px 13px;
-      border-radius: 13px;
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      line-height: 1.55;
-    }
-
-    .customer .message-bubble {
-      background: var(--customer);
-      border-bottom-left-radius: 3px;
-    }
-
-    .outbound .message-bubble {
-      background: var(--agent);
-      color: #fff;
-      border-bottom-right-radius: 3px;
-    }
-
-    .message-meta {
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .message-sender {
-      font-size: 11px;
-      font-weight: 700;
-    }
-
-    .attachment {
-      display: block;
-      margin-top: 7px;
-      color: inherit;
-      text-decoration: underline;
-      overflow-wrap: anywhere;
-    }
-
-    .composer {
-      border-top: 1px solid var(--border);
-      padding: 12px;
-      display: flex;
-      gap: 9px;
-      align-items: center;
-    }
-
-    .composer input { flex: 1; }
-
-    .composer button {
-      min-width: 85px;
-    }
-
-    .customers-panel {
-      display: flex;
-      flex-direction: column;
-    }
-
-    .customers-heading {
-      padding: 15px;
-      border-bottom: 1px solid var(--border);
-    }
-
-    .customers-heading h2 {
-      margin: 0 0 10px;
-      font-size: 16px;
-    }
-
-    .stats {
-      display: flex;
-      gap: 15px;
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .stats b {
-      color: var(--text);
-      font-size: 17px;
-      margin-left: 4px;
-    }
-
-    .search-box { margin-top: 12px; }
-
-    .customer-list {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-    }
-
-    .customer-item {
-      width: 100%;
-      border: 0;
-      border-bottom: 1px solid var(--border);
-      border-radius: 0;
-      background: transparent;
-      color: var(--text);
-      padding: 13px;
-      text-align: left;
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .customer-item:hover {
-      background: var(--bg);
-    }
-
-    .customer-item.active {
-      background: #f0eaff;
-      border-left: 3px solid var(--primary);
-    }
-
-    .avatar {
-      width: 42px;
-      height: 42px;
-      flex-shrink: 0;
-      display: grid;
-      place-items: center;
-      border-radius: 50%;
-      background: #ede9fe;
-      color: #5b21b6;
-      font-size: 17px;
-      font-weight: 700;
-    }
-
-    .customer-info {
-      min-width: 0;
-      flex: 1;
-    }
-
-    .customer-name {
-      font-weight: 700;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .last-message {
-      font-size: 12px;
-      color: var(--muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      margin-top: 3px;
-    }
-
-    .customer-side {
-      text-align: right;
-      flex-shrink: 0;
-    }
-
-    .customer-time {
-      font-size: 10px;
-      color: var(--muted);
-    }
-
-    .unread {
-      display: inline-grid;
-      place-items: center;
-      min-width: 20px;
-      height: 20px;
-      padding: 0 5px;
-      margin-top: 5px;
-      border-radius: 20px;
-      background: var(--green);
-      color: #fff;
-      font-size: 11px;
-    }
-
-    .notice {
-      margin: 8px 12px;
-      padding: 9px 11px;
-      border-radius: 8px;
-      background: #f0fdf4;
-      color: #166534;
-      font-size: 12px;
-    }
-
-    @media(max-width:850px) {
-      .workspace {
-        height: auto;
-        min-height: calc(100dvh - 64px);
-        grid-template-columns: 1fr;
-      }
-
-      .customers-panel {
-        grid-row: 1;
-        height: 280px;
-      }
-
-      .chat-panel {
-        height: 65vh;
-        min-height: 450px;
-      }
-
-      .message-row { max-width: 88%; }
-    }
-
-    @media(max-width:480px) {
-      header { padding: 11px; }
-      header h1 { font-size: 15px; }
-      .workspace { padding: 8px; gap: 8px; }
-      .chat-header { padding: 11px; }
-      .chat-actions { width: 100%; }
-      .chat-actions button { flex: 1; }
-      .messages { padding: 12px; }
-      .composer { padding: 9px; }
-    }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Agent Live Inbox | Nishat Fashion</title>
+<style>
+:root {
+  --bg:#f3f5f9;--card:#fff;--text:#202534;
+  --muted:#737b8c;--border:#e4e8f0;
+  --primary:#6d28d9;--green:#16a34a;
+  --red:#dc2626;--customer:#eef0f6;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--text)}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:9px;padding:9px 13px;background:var(--primary);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+button.green{background:var(--green)}
+button.blue{background:#1877f2}
+button.soft{background:#ede9fe;color:#5b21b6}
+input{width:100%;border:1px solid var(--border);border-radius:9px;padding:10px 12px;outline:none;background:#fff;color:var(--text)}
+input:focus{border-color:var(--primary)}
+[hidden]{display:none!important}
+header{min-height:62px;padding:11px 18px;background:linear-gradient(100deg,#5b21b6,#9333ea);color:#fff;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}
+.header-actions{display:flex;align-items:center;gap:8px}
+header .ghost{color:#fff;border-color:#ffffff70}
+.login{max-width:390px;margin:12vh auto;padding:24px;display:grid;gap:13px;background:#fff;border:1px solid var(--border);border-radius:16px}
+.login h2{margin:0}
+.workspace{height:calc(100dvh - 62px);min-height:500px;padding:12px;display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:12px}
+.chat-panel,.customers-panel{background:#fff;border:1px solid var(--border);border-radius:13px;min-height:0;overflow:hidden}
+.chat-panel{display:flex;flex-direction:column}
+.chat-header{padding:12px 15px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.chat-title{min-width:0}
+.chat-title h2{margin:0;font-size:16px}
+.chat-title p{margin:3px 0 0;font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.chat-actions{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.chat-actions button{font-size:12px;padding:8px 10px}
+.pause-status{font-size:11px;font-weight:700;color:var(--green)}
+.pause-status.paused{color:#d97706}
+.quick-panel{padding:9px 12px;border-bottom:1px solid var(--border);background:#fff}
+.quick-heading{font-size:11px;font-weight:700;color:var(--muted);margin-bottom:7px}
+.quick-list{display:flex;gap:6px;flex-wrap:wrap}
+.quick-list button{font-size:11px;padding:7px 9px;background:#f0eaff;color:#5b21b6}
+.messages{flex:1;min-height:0;overflow-y:auto;padding:17px;display:flex;flex-direction:column;gap:12px;background:#f7f8fb}
+.empty{margin:auto;padding:24px;text-align:center;color:var(--muted)}
+.message-row{display:flex;flex-direction:column;max-width:min(78%,650px);gap:4px}
+.message-row.customer{align-self:flex-start}
+.message-row.outbound{align-self:flex-end;align-items:flex-end}
+.message-bubble{padding:10px 13px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+.customer .message-bubble{background:var(--customer);border-bottom-left-radius:3px}
+.outbound .message-bubble{background:var(--primary);color:#fff;border-bottom-right-radius:3px}
+.message-meta{font-size:10px;color:var(--muted)}
+.message-sender{font-size:11px;font-weight:700}
+.attachment{display:block;margin-top:7px;color:inherit;text-decoration:underline;overflow-wrap:anywhere}
+.composer{border-top:1px solid var(--border);padding:11px;display:flex;gap:8px;align-items:center}
+.composer input{flex:1}
+.composer button{min-width:78px}
+.customers-panel{display:flex;flex-direction:column}
+.customers-heading{padding:14px;border-bottom:1px solid var(--border)}
+.customers-heading h2{margin:0 0 9px;font-size:16px}
+.stats{display:flex;gap:14px;font-size:12px;color:var(--muted)}
+.stats b{color:var(--text);font-size:16px;margin-left:3px}
+.search-box{margin-top:10px}
+.customer-list{flex:1;min-height:0;overflow-y:auto}
+.customer-item{width:100%;border:0;border-bottom:1px solid var(--border);border-radius:0;background:transparent;color:var(--text);padding:12px;text-align:left;display:flex;gap:9px;align-items:center}
+.customer-item:hover{background:var(--bg)}
+.customer-item.active{background:#f0eaff;border-left:3px solid var(--primary)}
+.avatar{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border-radius:50%;background:#ede9fe;color:#5b21b6;font-size:16px;font-weight:700}
+.customer-info{min-width:0;flex:1}
+.customer-name{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.last-message{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px}
+.customer-side{text-align:right;flex-shrink:0}
+.customer-time{font-size:10px;color:var(--muted)}
+.unread{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;margin-top:5px;border-radius:20px;background:var(--green);color:#fff;font-size:10px}
+.notice{margin:7px 11px;padding:8px 10px;border-radius:8px;font-size:12px}
+.customer-details{display:flex;gap:8px;flex-wrap:wrap;padding:8px 12px;border-bottom:1px solid var(--border);background:#fafafa}
+.detail-chip{font-size:10px;color:#555;background:#eeeef5;border-radius:6px;padding:5px 7px;overflow-wrap:anywhere}
+@media(max-width:850px){
+.workspace{height:auto;min-height:calc(100dvh - 62px);grid-template-columns:1fr}
+.customers-panel{grid-row:1;height:260px}
+.chat-panel{height:70vh;min-height:470px}
+.message-row{max-width:90%}
+}
+@media(max-width:480px){
+header{padding:10px}header h1{font-size:15px}
+.workspace{padding:7px;gap:7px}
+.chat-header{padding:10px}
+.chat-actions{width:100%}
+.chat-actions button{flex:1}
+.messages{padding:11px}
+.composer{padding:8px}
+}
+</style>
 </head>
-
 <body>
 
-  <form id="login" class="login" hidden>
-    <h2>🔐 Agent Inbox Login</h2>
+<form id="login" class="login" hidden>
+<h2>🔐 Agent Inbox Login</h2>
+<input id="email" type="email" placeholder="Admin Email" autocomplete="username" required>
+<input id="password" type="password" placeholder="Password" autocomplete="current-password" required>
+<button type="submit">লগইন</button>
+<p id="loginError" style="color:#dc2626"></p>
+</form>
 
-    <input id="email"
-      type="email"
-      placeholder="Admin Email"
-      autocomplete="username"
-      required>
+<div id="app" hidden>
+<header>
+<h1>👨‍💼 Nishat Fashion — Agent Inbox</h1>
+<div class="header-actions">
+<span id="userEmail"></span>
+<button id="refreshBtn" class="ghost">↻ Refresh</button>
+<button id="logoutBtn" class="ghost">Logout</button>
+</div>
+</header>
 
-    <input id="password"
-      type="password"
-      placeholder="Password"
-      autocomplete="current-password"
-      required>
+<main class="workspace">
+<section class="chat-panel">
 
-    <button id="loginBtn" type="submit">লগইন</button>
-    <p id="loginError" class="error"></p>
-  </form>
+<div class="chat-header">
+<div class="chat-title">
+<h2 id="activeName">Customer নির্বাচন করুন</h2>
+<p id="activeDetails">ডান পাশ থেকে Customer নির্বাচন করুন</p>
+</div>
+<div class="chat-actions">
+<span id="aiStatus" class="pause-status"></span>
+<button id="messengerBtn" class="blue" hidden>↗ Messenger খুলুন</button>
+<button id="resumeBtn" class="green" hidden>🤖 AI চালু করুন</button>
+</div>
+</div>
 
-  <div id="app" hidden>
+<div id="customerDetails" class="customer-details" hidden></div>
+<div id="chatNotice" class="notice" hidden></div>
 
-    <header>
-      <h1>👨‍💼 Nishat Fashion — Live Agent Inbox</h1>
+<div id="quickPanel" class="quick-panel" hidden>
+<div class="quick-heading">⚡ QUICK CHAT — দ্রুত উত্তর</div>
+<div id="quickList" class="quick-list"></div>
+</div>
 
-      <div class="header-actions">
-        <span id="userEmail"></span>
-        <button id="refreshBtn" class="ghost">↻ Refresh</button>
-        <button id="logoutBtn" class="ghost">Logout</button>
-      </div>
-    </header>
+<div id="messages" class="messages">
+<div class="empty">💬 Customer নির্বাচন করলে কথোপকথন এখানে দেখা যাবে।</div>
+</div>
 
-    <main class="workspace">
+<form id="composer" class="composer">
+<input id="replyText" type="text" placeholder="আপনার Reply লিখুন..." autocomplete="off" disabled>
+<button id="sendBtn" type="submit" disabled>Send ➤</button>
+</form>
+</section>
 
-      <!-- LEFT: CHAT WINDOW -->
+<aside class="customers-panel">
+<div class="customers-heading">
+<h2>📥 Customer List</h2>
+<div class="stats">
+<span>মোট <b id="totalCount">0</b></span>
+<span>Unread <b id="unreadCount">0</b></span>
+</div>
+<div class="search-box">
+<input id="searchCustomer" type="search" placeholder="Customer খুঁজুন...">
+</div>
+</div>
+<div id="customerList" class="customer-list">
+<div class="empty">তথ্য লোড হচ্ছে...</div>
+</div>
+</aside>
+</main>
+</div>
 
-      <section class="chat-panel">
+<script src="/config.js"></script>
+<script type="module">
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 
-        <div class="chat-header">
-          <div class="chat-title">
-            <h2 id="activeName">কোনো Customer নির্বাচন করা হয়নি</h2>
-            <p id="activeDetails">ডান পাশ থেকে Customer নির্বাচন করুন</p>
-          </div>
+const CFG=window.APP_CONFIG||{};
+const $=(s)=>document.querySelector(s);
 
-          <div class="chat-actions">
-            <span id="aiStatus" class="pause-status"></span>
-            <button id="resumeBtn" class="green" hidden>
-              🤖 AI চালু করুন
-            </button>
-          </div>
-        </div>
+if(!CFG.firebase?.apiKey){
+  $('#login').hidden=false;
+  $('#loginError').textContent='Firebase configuration পাওয়া যায়নি।';
+  throw new Error('Firebase configuration missing');
+}
 
-        <div id="chatNotice" class="notice" hidden></div>
+const app=initializeApp(CFG.firebase);
+const auth=getAuth(app);
 
-        <div id="messages" class="messages">
-          <div class="empty">
-            💬 Customer নির্বাচন করলে কথোপকথন এখানে দেখা যাবে।
-          </div>
-        </div>
+let conversations=[];
+let selectedKey='';
+let selectedConversation=null;
+let refreshTimer=null;
+let messageTimer=null;
+let loadingList=false;
+let loadingMessages=false;
+let sending=false;
 
-        <form id="composer" class="composer">
-          <input id="replyText"
-            type="text"
-            placeholder="আপনার Reply লিখুন..."
-            autocomplete="off"
-            disabled>
+const keyOf=(item)=>`${item.pageId}:${item.psid}`;
 
-          <button id="sendBtn" type="submit" disabled>
-            Send ➤
-          </button>
-        </form>
+async function api(path,body=null,method=null){
+  if(!auth.currentUser)throw new Error('আগে Admin Login করুন।');
+  const token=await auth.currentUser.getIdToken();
+  const response=await fetch(path,{
+    method:method||(body?'POST':'GET'),
+    headers:{
+      Authorization:'Bearer '+token,
+      'Content-Type':'application/json'
+    },
+    body:body?JSON.stringify(body):undefined
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok)throw new Error(result.error||`HTTP ${response.status}`);
+  return result;
+}
 
-      </section>
+function endpoint(item,suffix=''){
+  return '/api/agent/conversations/'+
+    encodeURIComponent(item.pageId)+'/'+
+    encodeURIComponent(item.psid)+suffix;
+}
 
-      <!-- RIGHT: CUSTOMER LIST -->
+$('#login').onsubmit=async(e)=>{
+  e.preventDefault();
+  $('#loginError').textContent='';
+  try{
+    await signInWithEmailAndPassword(auth,$('#email').value.trim(),$('#password').value);
+  }catch(error){
+    $('#loginError').textContent='Login failed: '+error.message;
+  }
+};
 
-      <aside class="customers-panel">
+$('#logoutBtn').onclick=()=>signOut(auth);
 
-        <div class="customers-heading">
-          <h2>📥 Customer List</h2>
+onAuthStateChanged(auth,(user)=>{
+  $('#login').hidden=!!user;
+  $('#app').hidden=!user;
+  clearInterval(refreshTimer);
+  clearInterval(messageTimer);
 
-          <div class="stats">
-            <span>মোট <b id="totalCount">0</b></span>
-            <span>Unread <b id="unreadCount">0</b></span>
-          </div>
+  if(user){
+    $('#userEmail').textContent=user.email||'';
+    loadConversations();
+    refreshTimer=setInterval(loadConversations,5000);
+    messageTimer=setInterval(()=>{
+      if(selectedConversation)loadMessages(true);
+    },3000);
+  }else{
+    conversations=[];
+    selectedKey='';
+    selectedConversation=null;
+  }
+});
 
-          <div class="search-box">
-            <input id="searchCustomer"
-              type="search"
-              placeholder="Customer খুঁজুন...">
-          </div>
-        </div>
+function formatDate(value){
+  if(!value)return '';
+  const date=new Date(Number(value));
+  if(Number.isNaN(date.getTime()))return '';
+  return date.toLocaleString('bn-BD',{
+    day:'numeric',month:'short',hour:'numeric',minute:'2-digit'
+  });
+}
 
-        <div id="customerList" class="customer-list">
-          <div class="empty">তথ্য লোড হচ্ছে...</div>
-        </div>
+function formatTime(value){
+  if(!value)return '';
+  const date=new Date(Number(value));
+  if(Number.isNaN(date.getTime()))return '';
+  return date.toLocaleTimeString('bn-BD',{
+    hour:'numeric',minute:'2-digit'
+  });
+}
 
-      </aside>
+function customerName(item){
+  return String(item.customerName||'Customer').trim()||'Customer';
+}
 
-    </main>
-  </div>
+function showNotice(message,isError=false){
+  const box=$('#chatNotice');
+  box.hidden=!message;
+  box.textContent=message||'';
+  box.style.background=isError?'#fef2f2':'#f0fdf4';
+  box.style.color=isError?'#b91c1c':'#166534';
+}
 
-  <script src="/config.js"></script>
+// Quick Chat templates. Button click শুধু text composer-এ বসাবে।
+const QUICK_REPLIES=[
+  'আসসালামু আলাইকুম 😊 Nishat Fashion-এ যোগাযোগ করার জন্য ধন্যবাদ।',
+  'আপনি কোন প্রোডাক্টটি খুঁজছেন? নাম বা ছবি পাঠাবেন?',
+  'আপনার পছন্দের কালার ও সাইজটি জানাবেন?',
+  'এই প্রোডাক্টটির বর্তমান দাম ও স্টক যাচাই করে জানাচ্ছি।',
+  'আপনার বাজেট কত? বাজেট অনুযায়ী প্রোডাক্ট সাজেস্ট করছি।',
+  'দুঃখিত, একটু সময় দিন। আমি তথ্য যাচাই করে জানাচ্ছি।',
+  'আপনার অর্ডারটি যাচাই করছি।',
+  'ধন্যবাদ 💚 প্রয়োজনে আবার মেসেজ করবেন।'
+];
 
-  <script type="module">
+function renderQuickReplies(){
+  const box=$('#quickList');
+  box.replaceChildren();
 
-    import {
-      initializeApp
-    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-
-    import {
-      getAuth,
-      signInWithEmailAndPassword,
-      onAuthStateChanged,
-      signOut
-    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-
-    const CFG = window.APP_CONFIG || {};
-
-    const $ = (selector) =>
-      document.querySelector(selector);
-
-    if (!CFG.firebase || !CFG.firebase.apiKey) {
-      $('#login').hidden = false;
-      $('#loginError').textContent =
-        'Firebase configuration পাওয়া যায়নি।';
-      throw new Error('Firebase configuration missing');
-    }
-
-    const firebaseApp = initializeApp(CFG.firebase);
-    const auth = getAuth(firebaseApp);
-
-    let conversations = [];
-    let selectedKey = '';
-    let selectedConversation = null;
-
-    let refreshTimer = null;
-    let messageTimer = null;
-    let loadingList = false;
-    let loadingMessages = false;
-    let sending = false;
-
-    const keyOf = (item) =>
-      `${item.pageId}:${item.psid}`;
-
-    // --------------------------------------------------
-    // API
-    // --------------------------------------------------
-
-    async function api(path, body = null, method = null) {
-      if (!auth.currentUser) {
-        throw new Error('আগে Admin Login করুন।');
-      }
-
-      const token = await auth.currentUser.getIdToken();
-
-      const response = await fetch(path, {
-        method: method || (body ? 'POST' : 'GET'),
-        headers: {
-          Authorization: 'Bearer ' + token,
-          'Content-Type': 'application/json'
-        },
-        body: body ? JSON.stringify(body) : undefined
-      });
-
-      const result = await response.json().catch(() => ({}));
-
-      if (!response.ok) {
-        throw new Error(
-          result.error || `HTTP ${response.status}`
-        );
-      }
-
-      return result;
-    }
-
-    function endpoint(item, suffix = '') {
-      return '/api/agent/conversations/' +
-        encodeURIComponent(item.pageId) + '/' +
-        encodeURIComponent(item.psid) +
-        suffix;
-    }
-
-    // --------------------------------------------------
-    // LOGIN
-    // --------------------------------------------------
-
-    $('#login').onsubmit = async (event) => {
-      event.preventDefault();
-
-      $('#loginError').textContent = '';
-
-      try {
-        await signInWithEmailAndPassword(
-          auth,
-          $('#email').value.trim(),
-          $('#password').value
-        );
-      } catch (error) {
-        $('#loginError').textContent =
-          'Login failed: ' + error.message;
-      }
+  QUICK_REPLIES.forEach((reply)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.textContent=reply.length>35?reply.slice(0,35)+'…':reply;
+    button.title=reply;
+    button.onclick=()=>{
+      if(!selectedConversation)return;
+      $('#replyText').value=reply;
+      $('#replyText').focus();
     };
+    box.append(button);
+  });
+}
+renderQuickReplies();
 
-    $('#logoutBtn').onclick = async () => {
-      await signOut(auth);
-    };
+function renderCustomers(){
+  const box=$('#customerList');
+  const search=$('#searchCustomer').value.trim().toLowerCase();
 
-    onAuthStateChanged(auth, (user) => {
-      $('#login').hidden = !!user;
-      $('#app').hidden = !user;
+  const filtered=conversations.filter((item)=>{
+    const searchable=[
+      item.customerName,item.psid,item.pageId,item.lastMessageText
+    ].join(' ').toLowerCase();
+    return searchable.includes(search);
+  });
 
-      clearInterval(refreshTimer);
-      clearInterval(messageTimer);
+  box.replaceChildren();
+  $('#totalCount').textContent=String(conversations.length);
+  $('#unreadCount').textContent=String(
+    conversations.reduce((sum,item)=>sum+Number(item.unreadCount||0),0)
+  );
 
-      if (user) {
-        $('#userEmail').textContent = user.email || '';
+  if(!filtered.length){
+    const empty=document.createElement('div');
+    empty.className='empty';
+    empty.textContent=conversations.length?'কোনো Customer পাওয়া যায়নি।':'এখনো কোনো Conversation নেই।';
+    box.append(empty);
+    return;
+  }
 
-        loadConversations();
+  filtered.forEach((item)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='customer-item';
+    if(keyOf(item)===selectedKey)button.classList.add('active');
 
-        refreshTimer = setInterval(
-          loadConversations,
-          5000
-        );
+    const avatar=document.createElement('div');
+    avatar.className='avatar';
+    avatar.textContent=customerName(item).charAt(0).toUpperCase();
 
-        messageTimer = setInterval(
-          () => {
-            if (selectedConversation) {
-              loadMessages(true);
-            }
-          },
-          3000
-        );
-      } else {
-        conversations = [];
-        selectedKey = '';
-        selectedConversation = null;
+    const info=document.createElement('div');
+    info.className='customer-info';
+
+    const name=document.createElement('div');
+    name.className='customer-name';
+    name.textContent=customerName(item);
+
+    const preview=document.createElement('div');
+    preview.className='last-message';
+    preview.textContent=item.lastMessageText||'মেসেজ নেই';
+
+    const side=document.createElement('div');
+    side.className='customer-side';
+
+    const time=document.createElement('div');
+    time.className='customer-time';
+    time.textContent=formatTime(item.lastMessageAt);
+    side.append(time);
+
+    const unread=Number(item.unreadCount||0);
+    if(unread>0){
+      const badge=document.createElement('span');
+      badge.className='unread';
+      badge.textContent=unread>99?'99+':String(unread);
+      side.append(badge);
+    }
+
+    info.append(name,preview);
+    button.append(avatar,info,side);
+    button.onclick=()=>selectConversation(item);
+    box.append(button);
+  });
+}
+
+async function loadConversations(){
+  if(!auth.currentUser||loadingList)return;
+  loadingList=true;
+
+  try{
+    const result=await api('/api/agent/conversations?limit=200');
+    conversations=Array.isArray(result.conversations)?result.conversations:[];
+    conversations.sort((a,b)=>Number(b.lastMessageAt||0)-Number(a.lastMessageAt||0));
+    renderCustomers();
+
+    if(selectedKey){
+      const updated=conversations.find((item)=>keyOf(item)===selectedKey);
+      if(updated){
+        selectedConversation=updated;
+        updateChatHeader();
       }
+    }
+  }catch(error){
+    showNotice('Customer List লোড করা যায়নি: '+error.message,true);
+  }finally{
+    loadingList=false;
+  }
+}
+
+async function selectConversation(item){
+  selectedConversation=item;
+  selectedKey=keyOf(item);
+  renderCustomers();
+  updateChatHeader();
+
+  $('#replyText').disabled=false;
+  $('#sendBtn').disabled=false;
+  $('#quickPanel').hidden=false;
+  $('#customerDetails').hidden=false;
+
+  await loadMessages(false);
+
+  try{
+    await api(endpoint(item,'/read'),{},'POST');
+    item.unreadCount=0;
+    renderCustomers();
+  }catch(error){
+    console.error('Mark read failed:',error);
+  }
+}
+
+function updateChatHeader(){
+  if(!selectedConversation)return;
+  const item=selectedConversation;
+
+  $('#activeName').textContent=customerName(item);
+  $('#activeDetails').textContent='Customer: '+item.psid+' | Page: '+item.pageId;
+
+  const details=$('#customerDetails');
+  details.replaceChildren();
+
+  [
+    ['Customer ID',item.psid],
+    ['Page ID',item.pageId],
+    ['Messages',item.messageCount??'—'],
+    ['Unread',item.unreadCount??0]
+  ].forEach(([label,value])=>{
+    const chip=document.createElement('span');
+    chip.className='detail-chip';
+    chip.textContent=label+': '+value;
+    details.append(chip);
+  });
+
+  // Page Inbox opens the Page's Meta Business Inbox.
+  const messengerUrl='https://business.facebook.com/latest/inbox/messenger?asset_id='+
+    encodeURIComponent(item.pageId);
+
+  const messengerBtn=$('#messengerBtn');
+  messengerBtn.hidden=false;
+  messengerBtn.onclick=()=>{
+    window.open(messengerUrl,'_blank','noopener,noreferrer');
+  };
+
+  const paused=item.handover?.on===true;
+  $('#aiStatus').textContent=paused?'● AI PAUSED':'● AI ACTIVE';
+  $('#aiStatus').classList.toggle('paused',paused);
+  $('#resumeBtn').hidden=!paused;
+}
+
+function createMessage(message){
+  const outbound=message.direction==='outbound';
+  const row=document.createElement('div');
+  row.className='message-row '+(outbound?'outbound':'customer');
+
+  const sender=document.createElement('div');
+  sender.className='message-sender';
+
+  const senderType=message.senderType||'';
+  sender.textContent=senderType==='agent'?'👨‍💼 Agent':
+    senderType==='bot'?'🤖 AI Bot':
+    senderType==='customer'?'Customer':senderType||'Message';
+
+  const bubble=document.createElement('div');
+  bubble.className='message-bubble';
+  bubble.textContent=message.text||'';
+
+  if(Array.isArray(message.attachments)){
+    message.attachments.forEach((attachment)=>{
+      if(!attachment.url)return;
+      const link=document.createElement('a');
+      link.className='attachment';
+      link.href=attachment.url;
+      link.target='_blank';
+      link.rel='noopener noreferrer';
+      link.textContent=attachment.type==='image'?'🖼️ ছবি দেখুন':'📎 '+(attachment.name||'Attachment');
+      bubble.append(link);
     });
+  }
 
-    // --------------------------------------------------
-    // FORMAT HELPERS
-    // --------------------------------------------------
+  const meta=document.createElement('div');
+  meta.className='message-meta';
+  meta.textContent=formatDate(message.createdAt);
+  row.append(sender,bubble,meta);
+  return row;
+}
 
-    function formatDate(value) {
-      if (!value) return '';
+async function loadMessages(silent=false){
+  if(!auth.currentUser||!selectedConversation||loadingMessages)return;
+  loadingMessages=true;
+  const box=$('#messages');
 
-      const date = new Date(Number(value));
+  try{
+    const result=await api(endpoint(selectedConversation,'/messages?limit=200'));
+    const messages=Array.isArray(result.messages)?result.messages:[];
+    const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<100;
+    const oldCount=box.children.length;
+    box.replaceChildren();
 
-      if (Number.isNaN(date.getTime())) return '';
-
-      return date.toLocaleString('bn-BD', {
-        day: 'numeric',
-        month: 'short',
-        hour: 'numeric',
-        minute: '2-digit'
-      });
+    if(!messages.length){
+      const empty=document.createElement('div');
+      empty.className='empty';
+      empty.textContent='এই Conversation-এ কোনো মেসেজ নেই।';
+      box.append(empty);
+    }else{
+      messages.forEach((message)=>box.append(createMessage(message)));
     }
 
-    function formatTime(value) {
-      if (!value) return '';
-
-      const date = new Date(Number(value));
-
-      if (Number.isNaN(date.getTime())) return '';
-
-      return date.toLocaleTimeString('bn-BD', {
-        hour: 'numeric',
-        minute: '2-digit'
-      });
+    if(!silent||wasNearBottom||oldCount!==messages.length){
+      box.scrollTop=box.scrollHeight;
     }
-
-    function customerName(item) {
-      return String(
-        item.customerName || 'Customer'
-      ).trim() || 'Customer';
-    }
-
-    function showNotice(message, isError = false) {
-      const box = $('#chatNotice');
-
-      box.hidden = !message;
-      box.textContent = message || '';
-
-      box.style.background = isError
-        ? '#fef2f2'
-        : '#f0fdf4';
-
-      box.style.color = isError
-        ? '#b91c1c'
-        : '#166534';
-    }
-
-    // --------------------------------------------------
-    // CUSTOMER LIST
-    // --------------------------------------------------
-
-    function renderCustomers() {
-      const box = $('#customerList');
-      const search = $('#searchCustomer')
-        .value.trim().toLowerCase();
-
-      const filtered = conversations.filter((item) => {
-        const searchable = [
-          item.customerName,
-          item.psid,
-          item.pageId,
-          item.lastMessageText
-        ].join(' ').toLowerCase();
-
-        return searchable.includes(search);
-      });
-
+  }catch(error){
+    if(!silent){
       box.replaceChildren();
-
-      $('#totalCount').textContent =
-        String(conversations.length);
-
-      $('#unreadCount').textContent =
-        String(
-          conversations.reduce(
-            (sum, item) =>
-              sum + Number(item.unreadCount || 0),
-            0
-          )
-        );
-
-      if (!filtered.length) {
-        const empty = document.createElement('div');
-        empty.className = 'empty';
-        empty.textContent = conversations.length
-          ? 'কোনো Customer পাওয়া যায়নি।'
-          : 'এখনো কোনো Conversation নেই।';
-
-        box.append(empty);
-        return;
-      }
-
-      filtered.forEach((item) => {
-        const button = document.createElement('button');
-        button.className = 'customer-item';
-
-        if (keyOf(item) === selectedKey) {
-          button.classList.add('active');
-        }
-
-        const avatar = document.createElement('div');
-        avatar.className = 'avatar';
-        avatar.textContent =
-          customerName(item).charAt(0).toUpperCase();
-
-        const info = document.createElement('div');
-        info.className = 'customer-info';
-
-        const name = document.createElement('div');
-        name.className = 'customer-name';
-        name.textContent = customerName(item);
-
-        const preview = document.createElement('div');
-        preview.className = 'last-message';
-        preview.textContent =
-          item.lastMessageText || 'মেসেজ নেই';
-
-        const side = document.createElement('div');
-        side.className = 'customer-side';
-
-        const time = document.createElement('div');
-        time.className = 'customer-time';
-        time.textContent = formatTime(item.lastMessageAt);
-
-        side.append(time);
-
-        const unread = Number(item.unreadCount || 0);
-
-        if (unread > 0) {
-          const badge = document.createElement('span');
-          badge.className = 'unread';
-          badge.textContent = unread > 99 ? '99+' : String(unread);
-          side.append(badge);
-        }
-
-        info.append(name, preview);
-        button.append(avatar, info, side);
-
-        button.onclick = () => selectConversation(item);
-
-        box.append(button);
-      });
+      const empty=document.createElement('div');
+      empty.className='empty';
+      empty.textContent='Message লোড করা যায়নি: '+error.message;
+      box.append(empty);
     }
-
-    // --------------------------------------------------
-    // LOAD CONVERSATIONS
-    // --------------------------------------------------
-
-    async function loadConversations() {
-      if (!auth.currentUser || loadingList) return;
-
-      loadingList = true;
-
-      try {
-        const result = await api(
-          '/api/agent/conversations?limit=200'
-        );
-
-        conversations = Array.isArray(result.conversations)
-          ? result.conversations
-          : [];
-
-        conversations.sort(
-          (a, b) =>
-            Number(b.lastMessageAt || 0) -
-            Number(a.lastMessageAt || 0)
-        );
-
-        renderCustomers();
-
-        if (selectedKey) {
-          const updated = conversations.find(
-            (item) => keyOf(item) === selectedKey
-          );
-
-          if (updated) {
-            selectedConversation = updated;
-            updateChatHeader();
-          }
-        }
-
-      } catch (error) {
-        showNotice(
-          'Customer List লোড করা যায়নি: ' + error.message,
-          true
-        );
-      } finally {
-        loadingList = false;
-      }
-    }
-
-    // --------------------------------------------------
-    // SELECT CUSTOMER
-    // --------------------------------------------------
-
-    async function selectConversation(item) {
-      selectedConversation = item;
-      selectedKey = keyOf(item);
-
-      renderCustomers();
-      updateChatHeader();
-
-      $('#replyText').disabled = false;
-      $('#sendBtn').disabled = false;
-
-      await loadMessages(false);
-
-      try {
-        await api(
-          endpoint(item, '/read'),
-          {},
-          'POST'
-        );
-
-        item.unreadCount = 0;
-        renderCustomers();
-
-      } catch (error) {
-        console.error('Mark read failed:', error);
-      }
-    }
-
-    function updateChatHeader() {
-      if (!selectedConversation) return;
-
-      const item = selectedConversation;
-
-      $('#activeName').textContent =
-        customerName(item);
-
-      $('#activeDetails').textContent =
-        'Customer ID: ' + item.psid +
-        '  |  Facebook Page: ' + item.pageId;
-
-      const paused =
-        item.handover && item.handover.on === true;
-
-      $('#aiStatus').textContent = paused
-        ? '● AI PAUSED'
-        : '● AI ACTIVE';
-
-      $('#resumeBtn').hidden = !paused;
-    }
-
-    // --------------------------------------------------
-    // MESSAGE RENDER
-    // --------------------------------------------------
-
-    function createMessage(message) {
-      const outbound =
-        message.direction === 'outbound';
-
-      const row = document.createElement('div');
-
-      row.className =
-        'message-row ' +
-        (outbound ? 'outbound' : 'customer');
-
-      const sender = document.createElement('div');
-      sender.className = 'message-sender';
-
-      const senderType = message.senderType || '';
-
-      if (senderType === 'agent') {
-        sender.textContent = '👨‍💼 Agent';
-      } else if (senderType === 'bot') {
-        sender.textContent = '🤖 AI Bot';
-      } else if (senderType === 'customer') {
-        sender.textContent = 'Customer';
-      } else {
-        sender.textContent = senderType || 'Message';
-      }
-
-      const bubble = document.createElement('div');
-      bubble.className = 'message-bubble';
-      bubble.textContent = message.text || '';
-
-      if (Array.isArray(message.attachments)) {
-        message.attachments.forEach((attachment) => {
-          if (!attachment.url) return;
-
-          const link = document.createElement('a');
-          link.className = 'attachment';
-          link.href = attachment.url;
-          link.target = '_blank';
-          link.rel = 'noopener noreferrer';
-
-          link.textContent =
-            attachment.type === 'image'
-              ? '🖼️ ছবি দেখুন'
-              : '📎 ' + (attachment.name || 'Attachment');
-
-          bubble.append(link);
-        });
-      }
-
-      const meta = document.createElement('div');
-      meta.className = 'message-meta';
-      meta.textContent = formatDate(message.createdAt);
-
-      row.append(sender, bubble, meta);
-
-      return row;
-    }
-
-    // --------------------------------------------------
-    // LOAD MESSAGE HISTORY
-    // --------------------------------------------------
-
-    async function loadMessages(silent = false) {
-      if (
-        !auth.currentUser ||
-        !selectedConversation ||
-        loadingMessages
-      ) return;
-
-      loadingMessages = true;
-
-      const box = $('#messages');
-
-      try {
-        const result = await api(
-          endpoint(selectedConversation, '/messages?limit=200')
-        );
-
-        const messages = Array.isArray(result.messages)
-          ? result.messages
-          : [];
-
-        const previousLast = box.lastElementChild;
-        const wasNearBottom =
-          box.scrollHeight - box.scrollTop - box.clientHeight < 100;
-
-        const oldCount = box.children.length;
-
-        box.replaceChildren();
-
-        if (!messages.length) {
-          const empty = document.createElement('div');
-          empty.className = 'empty';
-          empty.textContent = 'এই Conversation-এ কোনো মেসেজ নেই।';
-          box.append(empty);
-        } else {
-          messages.forEach((message) => {
-            box.append(createMessage(message));
-          });
-        }
-
-        if (!silent || wasNearBottom || oldCount !== messages.length) {
-          box.scrollTop = box.scrollHeight;
-        }
-
-      } catch (error) {
-        if (!silent) {
-          box.replaceChildren();
-
-          const empty = document.createElement('div');
-          empty.className = 'empty error';
-          empty.textContent =
-            'Message লোড করা যায়নি: ' + error.message;
-
-          box.append(empty);
-        }
-      } finally {
-        loadingMessages = false;
-      }
-    }
-
-    // --------------------------------------------------
-    // SEND AGENT REPLY
-    // --------------------------------------------------
-
-    $('#composer').onsubmit = async (event) => {
-      event.preventDefault();
-
-      if (!selectedConversation || sending) return;
-
-      const input = $('#replyText');
-      const text = input.value.trim();
-
-      if (!text) return;
-
-      sending = true;
-      $('#sendBtn').disabled = true;
-
-      try {
-        const result = await api(
-          endpoint(selectedConversation, '/messages'),
-          { text },
-          'POST'
-        );
-
-        input.value = '';
-
-        showNotice(
-          result.message ||
-          'Reply সফলভাবে পাঠানো হয়েছে।'
-        );
-
-        await loadMessages(false);
-        await loadConversations();
-
-      } catch (error) {
-        showNotice(
-          'Reply পাঠানো যায়নি: ' + error.message,
-          true
-        );
-      } finally {
-        sending = false;
-        $('#sendBtn').disabled = !selectedConversation;
-        input.focus();
-      }
-    };
-
-    // --------------------------------------------------
-    // MANUAL AI RESUME
-    // --------------------------------------------------
-
-    $('#resumeBtn').onclick = async () => {
-      if (!selectedConversation) return;
-
-      const confirmed = confirm(
-        'এই Customer-এর জন্য AI আবার চালু করবেন?'
-      );
-
-      if (!confirmed) return;
-
-      const button = $('#resumeBtn');
-      button.disabled = true;
-      button.textContent = 'চালু হচ্ছে...';
-
-      try {
-        const result = await api(
-          endpoint(selectedConversation, '/resume'),
-          {},
-          'POST'
-        );
-
-        showNotice(
-          result.message || 'AI চালু হয়েছে।'
-        );
-
-        await loadConversations();
-
-      } catch (error) {
-        showNotice(
-          'AI চালু করা যায়নি: ' + error.message,
-          true
-        );
-      } finally {
-        button.disabled = false;
-        button.textContent = '🤖 AI চালু করুন';
-      }
-    };
-
-    // --------------------------------------------------
-    // SEARCH + REFRESH
-    // --------------------------------------------------
-
-    $('#searchCustomer').oninput = renderCustomers;
-
-    $('#refreshBtn').onclick = () => {
-      loadConversations();
-
-      if (selectedConversation) {
-        loadMessages(false);
-      }
-    };
-
-  </script>
-
+  }finally{
+    loadingMessages=false;
+  }
+}
+
+$('#composer').onsubmit=async(event)=>{
+  event.preventDefault();
+  if(!selectedConversation||sending)return;
+
+  const input=$('#replyText');
+  const text=input.value.trim();
+  if(!text)return;
+
+  sending=true;
+  $('#sendBtn').disabled=true;
+
+  try{
+    const result=await api(endpoint(selectedConversation,'/messages'),{text},'POST');
+    input.value='';
+    showNotice(result.message||'Reply সফলভাবে পাঠানো হয়েছে।');
+    await loadMessages(false);
+    await loadConversations();
+  }catch(error){
+    showNotice('Reply পাঠানো যায়নি: '+error.message,true);
+  }finally{
+    sending=false;
+    $('#sendBtn').disabled=!selectedConversation;
+    input.focus();
+  }
+};
+
+$('#resumeBtn').onclick=async()=>{
+  if(!selectedConversation)return;
+  if(!confirm('এই Customer-এর জন্য AI আবার চালু করবেন?'))return;
+
+  const button=$('#resumeBtn');
+  button.disabled=true;
+  button.textContent='চালু হচ্ছে...';
+
+  try{
+    const result=await api(endpoint(selectedConversation,'/resume'),{},'POST');
+    showNotice(result.message||'AI চালু হয়েছে।');
+    await loadConversations();
+  }catch(error){
+    showNotice('AI চালু করা যায়নি: '+error.message,true);
+  }finally{
+    button.disabled=false;
+    button.textContent='🤖 AI চালু করুন';
+  }
+};
+
+$('#searchCustomer').oninput=renderCustomers;
+$('#refreshBtn').onclick=()=>{
+  loadConversations();
+  if(selectedConversation)loadMessages(false);
+};
+</script>
 </body>
 </html>
