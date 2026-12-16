@@ -209,6 +209,7 @@ function isAvailableProduct(product) {
 // PRODUCT DETAILS
 // --------------------------------------------------
 
+
 function buildProductMessage(product, mapping) {
   const variants = catalog.inStock(product);
 
@@ -228,7 +229,6 @@ function buildProductMessage(product, mapping) {
     regularPrice = regularPrices.length
       ? Math.max(...regularPrices)
       : 0;
-
   } else {
     price = catalog.priceOf(product);
     regularPrice = catalog.regularPriceOf(product);
@@ -242,6 +242,24 @@ function buildProductMessage(product, mapping) {
     product.sku || mapping.sku || ''
   ).trim();
 
+  const image = getProductImage(product);
+
+  const discountPercent =
+    regularPrice > price && price > 0
+      ? Math.round(((regularPrice - price) / regularPrice) * 100)
+      : 0;
+
+  const money = value =>
+    new Intl.NumberFormat('bn-BD', {
+      maximumFractionDigits: 0,
+    }).format(value);
+
+  const offerText = discountPercent > 0
+    ? `নিয়মিত মূল্য ৳${money(regularPrice)} হলেও বর্তমানে ${money(discountPercent)}% ছাড়ে নির্দিষ্ট সময়ের জন্য মাত্র ৳${money(price)} টাকা!`
+    : price > 0
+      ? `পণ্যের মূল্য মাত্র ৳${money(price)} টাকা।`
+      : '';
+
   const description = String(
     product.description ||
     product.shortDescription ||
@@ -249,9 +267,7 @@ function buildProductMessage(product, mapping) {
     ''
   ).trim().slice(0, 450);
 
-  const image = getProductImage(product);
-
-  const lines = [
+  const text = [
     'আসসালামু আলাইকুম! ❤️',
     '',
     'আপনার পছন্দের পণ্যের বিস্তারিত:',
@@ -259,28 +275,25 @@ function buildProductMessage(product, mapping) {
     `🛍️ ${name}`,
     sku ? `Product Code: ${sku}` : '',
     '',
-    regularPrice > price && price > 0
-      ? `আগের দাম: ৳${regularPrice}\nবর্তমান দাম: ৳${price}`
-      : price > 0
-        ? `দাম: ৳${price}`
-        : '',
+    offerText,
     '',
     description,
     '',
-    image ? `🖼️ পণ্যের ছবি:\n${image}` : '',
-    '',
     'অর্ডার করতে চাইলে আমাদের মেসেজে জানান। 😊',
-  ];
+  ].filter(Boolean).join('\n');
 
   return {
-    text: lines.filter(Boolean).join('\n'),
+    text,
     image,
     price,
     regularPrice,
+    discountPercent,
+    offerText,
     sku,
     name,
   };
 }
+
 
 // --------------------------------------------------
 // ATOMIC COMMENT DEDUPLICATION
@@ -354,15 +367,19 @@ async function sendPublicCommentReply(commentId, accessToken) {
 // --------------------------------------------------
 
 
+
+
 async function sendPrivateCommentReply(
   pageId,
   accessToken,
   commentId,
-  message
+  details
 ) {
   if (!accessToken) {
     throw new Error('Facebook Page Access Token পাওয়া যায়নি।');
   }
+
+  const subtitle = details.offerText || '';
 
   const url = new URL(
     `${GRAPH_URL}/${encodeURIComponent(pageId)}/messages`
@@ -380,7 +397,24 @@ async function sendPrivateCommentReply(
         comment_id: commentId,
       },
       message: {
-        text: message,
+        attachment: {
+          type: 'template',
+          payload: {
+            template_type: 'generic',
+            elements: [
+              {
+                title: [
+                  details.name,
+                  details.sku ? `(${details.sku})` : '',
+                ].filter(Boolean).join(' ').slice(0, 80),
+                subtitle: subtitle.slice(0, 80),
+                ...(details.image
+                  ? { image_url: details.image }
+                  : {}),
+              },
+            ],
+          },
+        },
       },
     }),
     signal: AbortSignal.timeout(12000),
@@ -397,6 +431,8 @@ async function sendPrivateCommentReply(
 
   return data;
 }
+
+
 
 
 // --------------------------------------------------
@@ -518,11 +554,11 @@ async function handleComment(pageId, value) {
 
     // PRIVATE INBOX REPLY
     try {
-     const result = await sendPrivateCommentReply(
+ const result = await sendPrivateCommentReply(
   pageId,
   config.accessToken,
   commentId,
-  details.text
+  details
 );
       privateReplySent = true;
 
