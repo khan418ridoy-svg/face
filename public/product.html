@@ -1,0 +1,1183 @@
+
+<!doctype html>
+<html lang="bn">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Facebook Product Publisher | Nishat Fashion</title>
+
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #fff;
+      --text: #172033;
+      --muted: #697386;
+      --border: #e3e7ef;
+      --primary: #6d28d9;
+      --blue: #1877f2;
+      --green: #16a34a;
+      --red: #dc2626;
+      --shadow: 0 5px 20px rgba(20, 30, 60, .06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    header {
+      background: linear-gradient(110deg, #4c1d95, #7c3aed);
+      color: #fff;
+      padding: 15px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 19px;
+    }
+
+    header button {
+      background: rgba(255,255,255,.15);
+      border: 1px solid rgba(255,255,255,.4);
+      color: #fff;
+      padding: 8px 15px;
+      border-radius: 9px;
+      cursor: pointer;
+    }
+
+    main {
+      max-width: 1250px;
+      margin: 20px auto;
+      padding: 0 14px 40px;
+      display: grid;
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 17px;
+      box-shadow: var(--shadow);
+    }
+
+    h2 {
+      font-size: 17px;
+      margin: 0 0 13px;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      outline: none;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      border-color: var(--primary);
+    }
+
+    button {
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .btn {
+      border: 0;
+      border-radius: 9px;
+      padding: 10px 16px;
+      background: var(--primary);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .btn:disabled {
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .btn.blue {
+      background: var(--blue);
+    }
+
+    .btn.green {
+      background: var(--green);
+    }
+
+    .btn.ghost {
+      background: transparent;
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+
+    .btn.danger {
+      background: var(--red);
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+      flex: 1;
+      min-width: 180px;
+    }
+
+    .field label {
+      font-weight: 600;
+      font-size: 13px;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(300px, 1fr);
+      gap: 16px;
+      align-items: start;
+    }
+
+    .products {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 12px;
+      max-height: 650px;
+      overflow: auto;
+      padding: 2px;
+    }
+
+    .product {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: .15s;
+      background: var(--card);
+    }
+
+    .product:hover {
+      border-color: var(--primary);
+      transform: translateY(-2px);
+    }
+
+    .product.selected {
+      border: 2px solid var(--primary);
+      background: #f5f0ff;
+    }
+
+    .product img {
+      width: 100%;
+      height: 145px;
+      object-fit: cover;
+      background: #eee;
+      display: block;
+    }
+
+    .product-info {
+      padding: 10px;
+    }
+
+    .product-info strong {
+      display: block;
+      margin-bottom: 5px;
+    }
+
+    .product-info small {
+      display: block;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .price {
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .preview {
+      display: grid;
+      gap: 10px;
+    }
+
+    .preview-image {
+      width: 100%;
+      max-height: 300px;
+      object-fit: contain;
+      background: #f3f4f6;
+      border-radius: 10px;
+    }
+
+    textarea {
+      min-height: 280px;
+      resize: vertical;
+      white-space: pre-wrap;
+    }
+
+    .status {
+      padding: 11px 13px;
+      border-radius: 9px;
+      background: #f1f5f9;
+      color: var(--text);
+      font-size: 14px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .status.success {
+      background: #dcfce7;
+      color: #166534;
+    }
+
+    .status.error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+
+    .status.info {
+      background: #dbeafe;
+      color: #1e40af;
+    }
+
+    .result {
+      display: grid;
+      gap: 8px;
+    }
+
+    .result-row {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px;
+      overflow-wrap: anywhere;
+    }
+
+    .result-row b {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .login {
+      max-width: 380px;
+      margin: 12vh auto;
+    }
+
+    .login input {
+      margin-bottom: 10px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+    }
+
+    .count {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    @media(max-width: 800px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .products {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media(max-width: 430px) {
+      .products {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <div id="login" class="card login hidden">
+    <h2>🔐 Admin Login</h2>
+    <input id="email" type="email" placeholder="Admin Email">
+    <input id="password" type="password" placeholder="Password">
+    <button class="btn" id="loginBtn">লগইন</button>
+    <p id="loginError" class="muted"></p>
+  </div>
+
+  <div id="app" class="hidden">
+
+    <header>
+      <h1>🛍️ Facebook Product Publisher</h1>
+
+      <div class="toolbar">
+        <span id="userEmail"></span>
+        <button id="dashboardBtn">Dashboard</button>
+        <button id="logoutBtn">লগআউট</button>
+      </div>
+    </header>
+
+    <main>
+
+      <section class="card">
+        <h2>📄 Facebook Page নির্বাচন</h2>
+
+        <div class="toolbar">
+          <div class="field">
+            <label>Facebook Page</label>
+            <select id="pageSelect">
+              <option value="">Page লোড হচ্ছে...</option>
+            </select>
+          </div>
+
+          <button class="btn ghost" id="reloadBtn">
+            ↻ Reload Data
+          </button>
+        </div>
+
+        <p class="muted">
+          এখানে আপনার সংযুক্ত এবং Active Facebook Page দেখাবে।
+        </p>
+      </section>
+
+      <div class="layout">
+
+        <section class="card">
+
+          <h2>📦 Firestore Products</h2>
+
+          <div class="field">
+            <label>Product খুঁজুন</label>
+            <input
+              id="search"
+              type="search"
+              placeholder="Product Name অথবা SKU লিখুন..."
+            >
+          </div>
+
+          <p class="muted" id="productCount">
+            Product লোড হচ্ছে...
+          </p>
+
+          <div id="products" class="products"></div>
+
+        </section>
+
+        <section class="card">
+
+          <h2>📝 Product Preview</h2>
+
+          <div id="emptyPreview" class="status info">
+            বাম পাশ থেকে একটি Product নির্বাচন করুন।
+          </div>
+
+          <div id="preview" class="preview hidden">
+
+            <img id="productImage" class="preview-image" alt="Product">
+
+            <div class="result">
+
+              <div class="result-row">
+                <b>Product Name</b>
+                <span id="productName"></span>
+              </div>
+
+              <div class="result-row">
+                <b>SKU</b>
+                <span id="productSku"></span>
+              </div>
+
+              <div class="result-row">
+                <b>Selling Price</b>
+                <span id="productPrice"></span>
+              </div>
+
+              <div class="result-row">
+                <b>Regular Price</b>
+                <span id="productRegularPrice"></span>
+              </div>
+
+              <div class="result-row">
+                <b>Discount</b>
+                <span id="productDiscount"></span>
+              </div>
+
+              <div class="result-row">
+                <b>Available Stock</b>
+                <span id="productStock"></span>
+              </div>
+
+              <div class="result-row">
+                <b>Colors / Sizes</b>
+                <span id="productOptions"></span>
+              </div>
+
+            </div>
+
+            <div class="field">
+              <label>Gemini-এর জন্য অতিরিক্ত নির্দেশনা (Optional)</label>
+              <textarea
+                id="instruction"
+                style="min-height:90px"
+                placeholder="যেমন: পোস্টটি আরও আকর্ষণীয় ও সংক্ষিপ্ত করুন..."
+              ></textarea>
+            </div>
+
+            <button class="btn" id="generateBtn">
+              ✨ Gemini দিয়ে Post তৈরি করুন
+            </button>
+
+          </div>
+
+        </section>
+
+      </div>
+
+      <section class="card">
+
+        <h2>✍️ Facebook Post Editor</h2>
+
+        <p class="muted">
+          Gemini-এর তৈরি পোস্ট এখানে আসবে। Publish করার আগে
+          প্রয়োজন হলে Caption সম্পাদনা করুন।
+        </p>
+
+        <div class="field">
+          <label>Post Title</label>
+          <input id="postTitle" placeholder="Post Title">
+        </div>
+
+        <div class="field">
+          <label>Post Caption</label>
+          <textarea
+            id="caption"
+            placeholder="Gemini দিয়ে Post Generate করুন..."
+          ></textarea>
+          <div class="count" id="captionCount">0 / 5000</div>
+        </div>
+
+        <div class="actions">
+          <button class="btn blue" id="generateAgainBtn">
+            ✨ আবার Generate
+          </button>
+
+          <button class="btn green" id="publishBtn">
+            f Facebook-এ Publish করুন
+          </button>
+        </div>
+
+        <p class="muted">
+          Publish করার পর Facebook Post ID অনুযায়ী
+          facebookProductPosts Collection-এ Product Mapping Save হবে।
+        </p>
+
+      </section>
+
+      <section class="card">
+
+        <h2>📊 Publish Status</h2>
+
+        <div id="status" class="status">
+          এখনো কোনো কাজ শুরু হয়নি।
+        </div>
+
+        <div id="publishResult" class="result hidden">
+
+          <div class="result-row">
+            <b>Facebook Post ID</b>
+            <span id="resultPostId"></span>
+          </div>
+
+          <div class="result-row">
+            <b>Facebook Page ID</b>
+            <span id="resultPageId"></span>
+          </div>
+
+          <div class="result-row">
+            <b>Product SKU</b>
+            <span id="resultSku"></span>
+          </div>
+
+          <div class="result-row">
+            <b>Mapping Document ID</b>
+            <span id="resultMappingId"></span>
+          </div>
+
+          <p class="muted">
+            Mapping সফল হলে এই Post-এর Comment থেকে Bot
+            সঠিক Product শনাক্ত করতে পারবে।
+          </p>
+
+        </div>
+
+      </section>
+
+    </main>
+
+  </div>
+
+  <script src="/config.js"></script>
+
+  <script type="module">
+
+    import {
+      initializeApp
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+
+    import {
+      getAuth,
+      signInWithEmailAndPassword,
+      onAuthStateChanged,
+      signOut
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+    const $ = selector =>
+      document.querySelector(selector);
+
+    const CFG = window.APP_CONFIG || {};
+
+    const appFirebase = initializeApp(CFG.firebase);
+    const auth = getAuth(appFirebase);
+
+    const API = '/api/facebook-product-posts';
+
+    let products = [];
+    let pages = [];
+    let selectedProduct = null;
+    let busy = false;
+
+    // --------------------------------------------------
+    // AUTHENTICATION
+    // --------------------------------------------------
+
+    $('#loginBtn').onclick = async () => {
+
+      $('#loginError').textContent = '';
+
+      try {
+
+        await signInWithEmailAndPassword(
+          auth,
+          $('#email').value.trim(),
+          $('#password').value
+        );
+
+      } catch (error) {
+
+        $('#loginError').textContent =
+          'লগইন হয়নি: ' + error.message;
+      }
+    };
+
+    $('#logoutBtn').onclick = () => signOut(auth);
+
+    onAuthStateChanged(auth, async user => {
+
+      $('#login').classList.toggle('hidden', !!user);
+      $('#app').classList.toggle('hidden', !user);
+
+      if (!user) return;
+
+      $('#userEmail').textContent = user.email || '';
+
+      await loadAll();
+    });
+
+    // --------------------------------------------------
+    // API HELPER
+    // --------------------------------------------------
+
+    async function api(path, body = null, method = null) {
+
+      if (!auth.currentUser) {
+        throw new Error('Admin Login প্রয়োজন।');
+      }
+
+      const token = await auth.currentUser.getIdToken();
+
+      const response = await fetch(API + path, {
+
+        method: method || (body ? 'POST' : 'GET'),
+
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'Content-Type': 'application/json'
+        },
+
+        body: body
+          ? JSON.stringify(body)
+          : undefined
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || result.success === false) {
+
+        throw new Error(
+          result.error || 'API Request Failed: ' + response.status
+        );
+      }
+
+      return result;
+    }
+
+    // --------------------------------------------------
+    // STATUS
+    // --------------------------------------------------
+
+    function setStatus(message, type = '') {
+
+      const box = $('#status');
+
+      box.textContent = message;
+
+      box.className = 'status' + (
+        type ? ' ' + type : ''
+      );
+    }
+
+    function setBusy(value) {
+
+      busy = value;
+
+      [
+        '#generateBtn',
+        '#generateAgainBtn',
+        '#publishBtn',
+        '#reloadBtn'
+      ].forEach(selector => {
+
+        const button = $(selector);
+
+        if (button) button.disabled = value;
+      });
+    }
+
+    // --------------------------------------------------
+    // LOAD ALL DATA
+    // --------------------------------------------------
+
+    async function loadAll() {
+
+      setStatus('Data লোড হচ্ছে...', 'info');
+
+      $('#publishResult').classList.add('hidden');
+
+      try {
+
+        await Promise.all([
+          loadPages(),
+          loadProducts()
+        ]);
+
+        setStatus(
+          'Facebook Page এবং Firestore Product লোড সম্পন্ন।',
+          'success'
+        );
+
+      } catch (error) {
+
+        setStatus(
+          'Data লোড হয়নি: ' + error.message,
+          'error'
+        );
+      }
+    }
+
+    // --------------------------------------------------
+    // LOAD FACEBOOK PAGES
+    // --------------------------------------------------
+
+    async function loadPages() {
+
+      const result = await api('/pages');
+
+      pages = Array.isArray(result.pages)
+        ? result.pages
+        : [];
+
+      const select = $('#pageSelect');
+
+      select.replaceChildren();
+
+      if (!pages.length) {
+
+        select.add(
+          new Option(
+            'কোনো Active Facebook Page পাওয়া যায়নি',
+            ''
+          )
+        );
+
+        return;
+      }
+
+      select.add(
+        new Option('Facebook Page নির্বাচন করুন', '')
+      );
+
+      pages.forEach(page => {
+
+        select.add(
+          new Option(
+            page.name + ' (' + page.pageId + ')',
+            page.pageId
+          )
+        );
+      });
+
+      if (pages.length === 1) {
+        select.value = pages[0].pageId;
+      }
+    }
+
+    // --------------------------------------------------
+    // LOAD PRODUCTS
+    // --------------------------------------------------
+
+    async function loadProducts() {
+
+      const result = await api('/products');
+
+      products = Array.isArray(result.products)
+        ? result.products
+        : [];
+
+      renderProducts();
+    }
+
+    // --------------------------------------------------
+    // PRODUCT LIST
+    // --------------------------------------------------
+
+    function renderProducts() {
+
+      const box = $('#products');
+
+      box.replaceChildren();
+
+      const query = $('#search').value
+        .trim()
+        .toLowerCase();
+
+      const filtered = products.filter(product => {
+
+        return (
+          String(product.name || '')
+            .toLowerCase()
+            .includes(query) ||
+
+          String(product.sku || '')
+            .toLowerCase()
+            .includes(query)
+        );
+      });
+
+      $('#productCount').textContent =
+        'মোট ' + products.length +
+        ' টি Product · দেখানো হচ্ছে ' +
+        filtered.length + ' টি';
+
+      if (!filtered.length) {
+
+        const empty = document.createElement('div');
+
+        empty.className = 'status';
+
+        empty.textContent =
+          'কোনো Product পাওয়া যায়নি।';
+
+        box.append(empty);
+
+        return;
+      }
+
+      filtered.forEach(product => {
+
+        const card = document.createElement('div');
+
+        card.className = 'product' + (
+          selectedProduct?.id === product.id
+            ? ' selected'
+            : ''
+        );
+
+        if (product.image) {
+
+          const image = document.createElement('img');
+
+          image.src = product.image;
+          image.alt = product.name || 'Product';
+          image.loading = 'lazy';
+
+          image.onerror = () => {
+            image.style.display = 'none';
+          };
+
+          card.append(image);
+        }
+
+        const info = document.createElement('div');
+
+        info.className = 'product-info';
+
+        const name = document.createElement('strong');
+        name.textContent = product.name || 'Unnamed Product';
+
+        const sku = document.createElement('small');
+        sku.textContent = 'SKU: ' + (product.sku || 'N/A');
+
+        const price = document.createElement('div');
+
+        price.className = 'price';
+
+        price.textContent =
+          '৳' + Number(product.price || 0).toLocaleString('en-US');
+
+        const stock = document.createElement('small');
+
+        stock.textContent =
+          'Stock: ' + Number(product.stock || 0);
+
+        info.append(name, sku, price, stock);
+
+        card.append(info);
+
+        card.onclick = () => selectProduct(product);
+
+        box.append(card);
+      });
+    }
+
+    // --------------------------------------------------
+    // SELECT PRODUCT
+    // --------------------------------------------------
+
+    function selectProduct(product) {
+
+      selectedProduct = product;
+
+      $('#emptyPreview').classList.add('hidden');
+      $('#preview').classList.remove('hidden');
+
+      $('#productImage').src = product.image || '';
+      $('#productImage').classList.toggle(
+        'hidden',
+        !product.image
+      );
+
+      $('#productName').textContent =
+        product.name || '';
+
+      $('#productSku').textContent =
+        product.sku || 'N/A';
+
+      $('#productPrice').textContent =
+        '৳' + Number(product.price || 0).toLocaleString('en-US');
+
+      $('#productRegularPrice').textContent =
+        product.regularPrice
+          ? '৳' + Number(product.regularPrice).toLocaleString('en-US')
+          : 'নির্ধারিত নেই';
+
+      $('#productDiscount').textContent =
+        product.discountPercent
+          ? product.discountPercent + '%'
+          : 'কোনো Discount নেই';
+
+      $('#productStock').textContent =
+        Number(product.stock || 0);
+
+      const colors = Array.isArray(product.colors)
+        ? product.colors.join(', ')
+        : '';
+
+      const sizes = Array.isArray(product.sizes)
+        ? product.sizes.join(', ')
+        : '';
+
+      $('#productOptions').textContent =
+        'Color: ' + (colors || 'N/A') +
+        ' | Size: ' + (sizes || 'N/A');
+
+      $('#postTitle').value = '';
+      $('#caption').value = '';
+
+      updateCaptionCount();
+
+      $('#publishResult').classList.add('hidden');
+
+      setStatus(
+        'Product নির্বাচন হয়েছে: ' + product.name,
+        'info'
+      );
+
+      renderProducts();
+    }
+
+    $('#search').oninput = renderProducts;
+
+    // --------------------------------------------------
+    // GENERATE POST WITH GEMINI
+    // --------------------------------------------------
+
+    async function generatePost() {
+
+      if (busy) return;
+
+      if (!selectedProduct) {
+
+        setStatus(
+          'আগে একটি Product নির্বাচন করুন।',
+          'error'
+        );
+
+        return;
+      }
+
+      setBusy(true);
+
+      setStatus(
+        'Gemini Product তথ্য বিশ্লেষণ করে Post তৈরি করছে...',
+        'info'
+      );
+
+      try {
+
+        const result = await api('/generate', {
+
+          productId: selectedProduct.id,
+
+          instruction: $('#instruction').value.trim()
+
+        });
+
+        $('#postTitle').value =
+          result.post?.title || '';
+
+        $('#caption').value =
+          result.post?.caption || '';
+
+        updateCaptionCount();
+
+        setStatus(
+          'Gemini Post তৈরি করেছে। Publish করার আগে Caption দেখে নিন।',
+          'success'
+        );
+
+        $('#caption').scrollIntoView({
+          behavior: 'smooth',
+          block: 'center'
+        });
+
+      } catch (error) {
+
+        setStatus(
+          'Gemini Post তৈরি করতে পারেনি: ' + error.message,
+          'error'
+        );
+
+      } finally {
+
+        setBusy(false);
+      }
+    }
+
+    $('#generateBtn').onclick = generatePost;
+    $('#generateAgainBtn').onclick = generatePost;
+
+    // --------------------------------------------------
+    // CAPTION COUNTER
+    // --------------------------------------------------
+
+    function updateCaptionCount() {
+
+      $('#captionCount').textContent =
+        $('#caption').value.length + ' / 5000';
+    }
+
+    $('#caption').oninput = updateCaptionCount;
+
+    // --------------------------------------------------
+    // PUBLISH TO FACEBOOK
+    // --------------------------------------------------
+
+    $('#publishBtn').onclick = async () => {
+
+      if (busy) return;
+
+      const pageId = $('#pageSelect').value;
+
+      if (!pageId) {
+
+        setStatus(
+          'আগে Facebook Page নির্বাচন করুন।',
+          'error'
+        );
+
+        return;
+      }
+
+      if (!selectedProduct) {
+
+        setStatus(
+          'আগে একটি Product নির্বাচন করুন।',
+          'error'
+        );
+
+        return;
+      }
+
+      const caption = $('#caption').value.trim();
+
+      if (!caption) {
+
+        setStatus(
+          'Post Caption ফাঁকা রাখা যাবে না।',
+          'error'
+        );
+
+        return;
+      }
+
+      if (caption.length > 5000) {
+
+        setStatus(
+          'Caption সর্বোচ্চ 5000 characters হতে পারবে।',
+          'error'
+        );
+
+        return;
+      }
+
+      const confirmed = confirm(
+        'নির্বাচিত Facebook Page-এ এই Product Post Publish করবেন?\n\n' +
+        'Product: ' + selectedProduct.name + '\n' +
+        'SKU: ' + selectedProduct.sku
+      );
+
+      if (!confirmed) return;
+
+      setBusy(true);
+
+      $('#publishResult').classList.add('hidden');
+
+      setStatus(
+        'Facebook-এ Post Publish হচ্ছে। অপেক্ষা করুন...',
+        'info'
+      );
+
+      try {
+
+        const result = await api('/publish', {
+
+          pageId,
+
+          productId: selectedProduct.id,
+
+          caption
+
+        });
+
+        if (!result.published || !result.mappingSaved) {
+
+          throw new Error(
+            'Post বা Product Mapping সম্পূর্ণ হয়নি।'
+          );
+        }
+
+        const mappingId =
+          result.mapping?.documentId || 'Response-এ পাওয়া যায়নি';
+
+        $('#resultPostId').textContent =
+          result.postId || '';
+
+        $('#resultPageId').textContent =
+          result.pageId || '';
+
+        $('#resultSku').textContent =
+          result.product?.sku || selectedProduct.sku || '';
+
+        $('#resultMappingId').textContent =
+          mappingId;
+
+        $('#publishResult').classList.remove('hidden');
+
+        setStatus(
+          'সফল! Facebook Post Publish হয়েছে এবং Product Mapping Firestore-এ Save হয়েছে।',
+          'success'
+        );
+
+      } catch (error) {
+
+        setStatus(
+          'Publish Result: ' + error.message,
+          'error'
+        );
+
+      } finally {
+
+        setBusy(false);
+      }
+    };
+
+    // --------------------------------------------------
+    // RELOAD
+    // --------------------------------------------------
+
+    $('#reloadBtn').onclick = async () => {
+
+      if (busy) return;
+
+      setBusy(true);
+
+      try {
+
+        await loadAll();
+
+      } finally {
+
+        setBusy(false);
+      }
+    };
+
+    $('#dashboardBtn').onclick = () => {
+      window.location.href = '/';
+    };
+
+  </script>
+
+</body>
+</html>
