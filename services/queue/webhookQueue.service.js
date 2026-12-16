@@ -9,24 +9,55 @@ const {
   FieldValue,
 } = require('firebase-admin/firestore');
 
+// --------------------------------------------------
+// CONFIGURATION
+// --------------------------------------------------
+
 const COLLECTION = 'webhookEventQueue';
 
-// Queue safety limits
 const MAX_PAYLOAD_BYTES = 200 * 1024;
 const MAX_ATTEMPTS = 5;
+
+// Worker must renew its lease before this period expires.
 const LEASE_MS = 2 * 60 * 1000;
+
+// Recommended worker heartbeat interval: 45 seconds.
+// The worker must call renewLease() periodically.
 const BASE_RETRY_MS = 30 * 1000;
 const MAX_RETRY_MS = 60 * 60 * 1000;
 
-// Terminal document retention
-const COMPLETED_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
-const FAILED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const COMPLETED_RETENTION_MS =
+  3 * 24 * 60 * 60 * 1000;
+
+const FAILED_RETENTION_MS =
+  7 * 24 * 60 * 60 * 1000;
 
 const collection = db.collection(COLLECTION);
 
-/**
- * Validate and create a deterministic queue document ID.
- */
+// --------------------------------------------------
+// VALIDATION
+// --------------------------------------------------
+
+function validateQueueId(queueId) {
+  const id = String(queueId || '').trim();
+
+  if (!/^[a-f0-9]{64}$/i.test(id)) {
+    throw new Error('Invalid queueId.');
+  }
+
+  return id;
+}
+
+function validateLeaseToken(leaseToken) {
+  const token = String(leaseToken || '').trim();
+
+  if (!token || token.length > 200) {
+    throw new Error('A valid leaseToken is required.');
+  }
+
+  return token;
+}
+
 function createQueueId(eventId) {
   const value = String(eventId || '').trim();
 
@@ -40,9 +71,6 @@ function createQueueId(eventId) {
     .digest('hex');
 }
 
-/**
- * Safely calculate JSON payload size.
- */
 function getPayloadSize(payload) {
   let serialized;
 
@@ -53,69 +81,72 @@ function getPayloadSize(payload) {
   }
 
   if (typeof serialized !== 'string') {
-    throw new Error('Webhook payload must be serializable JSON.');
+    throw new Error('Webhook payload is not serializable.');
   }
 
   return Buffer.byteLength(serialized, 'utf8');
 }
 
-/**
- * Generate a Firestore timestamp.
- */
 function timestampAfter(milliseconds) {
   return Timestamp.fromMillis(Date.now() + milliseconds);
 }
 
-/**
- * Normalize error messages before storing.
- */
 function cleanError(error) {
   return String(
-    error?.message || error || 'Unknown processing error'
+    error?.message ||
+    error ||
+    'Unknown processing error'
   ).slice(0, 500);
 }
 
-/**
- * Validate queue document ID.
- */
-function validateQueueId(queueId) {
-  const id = String(queueId || '').trim();
-
-  if (!/^[a-f0-9]{64}$/i.test(id)) {
-    throw new Error('Invalid queueId.');
-  }
-
-  return id;
+function getLeaseUntilMs(data) {
+  return data.leaseUntil?.toMillis?.() || 0;
 }
 
-/**
- * Validate worker lease token.
- */
-function validateLeaseToken(leaseToken) {
-  const token = String(leaseToken || '').trim();
+function getNextAttemptMs(data) {
+  return data.nextAttemptAt?.toMillis?.() || 0;
+}
 
-  if (!token || token.length > 200) {
-    throw new Error('A valid leaseToken is required.');
+function getAttempts(data) {
+  const attempts = Number(data.attempts || 0);
+
+  if (!Number.isFinite(attempts) || attempts < 0) {
+    return 0;
   }
 
-  return token;
+  return Math.floor(attempts);
 }
+
+// --------------------------------------------------
+// ENQUEUE EVENT
+// --------------------------------------------------
 
 /**
  * Save one webhook event.
  *
- * eventId must be a stable unique ID from Meta,
- * such as a Messenger message mid or Facebook comment ID.
+ * eventId must be a stable unique ID.
+ *
+ * Examples:
+ * - Messenger: message.mid
+ * - Comment: comment_id
+ *
+ * Important:
+ * If one webhook delivery contains multiple events,
+ * the caller must provide a unique ID for each event.
  *
  * Returns:
  * {
  *   queued: true,
  *   duplicate: false,
- *   queueId
+ *   queueId: '...'
  * }
  */
 async function enqueueEvent({ eventId, payload }) {
-  if (!payload || typeof payload !== 'object') {
+  if (
+    !payload ||
+    typeof payload !== 'object' ||
+    Array.isArray(payload)
+  ) {
     throw new Error('Webhook payload must be an object.');
   }
 
@@ -133,23 +164,22 @@ async function enqueueEvent({ eventId, payload }) {
   const result = await db.runTransaction(async transaction => {
     const snapshot = await transaction.get(ref);
 
+    // Existing event means duplicate delivery.
     if (snapshot.exists) {
       return {
         duplicate: true,
       };
     }
 
-    const now = Timestamp.now();
-
     transaction.create(ref, {
       status: 'queued',
       payload,
+      payloadBytes,
       attempts: 0,
       maxAttempts: MAX_ATTEMPTS,
-      nextAttemptAt: now,
+      nextAttemptAt: Timestamp.now(),
       createdAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
-      payloadBytes,
     });
 
     return {
@@ -164,13 +194,17 @@ async function enqueueEvent({ eventId, payload }) {
   };
 }
 
+// --------------------------------------------------
+// CLAIM EVENT
+// --------------------------------------------------
+
 /**
- * Atomically claim one queue document.
+ * Atomically claim one queue event.
  *
- * A unique leaseToken is generated for every successful claim.
- * Only the worker holding the current token can complete or fail it.
+ * A unique leaseToken is generated for each claim.
  *
- * Expired processing events can be reclaimed by another worker.
+ * Another worker can reclaim the event only when
+ * the previous worker's lease has expired.
  *
  * Returns:
  * {
@@ -178,10 +212,11 @@ async function enqueueEvent({ eventId, payload }) {
  *   payload,
  *   attempts,
  *   maxAttempts,
- *   leaseToken
+ *   leaseToken,
+ *   leaseUntil
  * }
  *
- * Returns null when the event is not ready.
+ * Returns null if the event is not ready.
  */
 async function claimEvent(queueId) {
   const id = validateQueueId(queueId);
@@ -195,35 +230,31 @@ async function claimEvent(queueId) {
     }
 
     const data = snapshot.data();
-    const nowMs = Date.now();
+    const now = Date.now();
 
     const status = data.status;
-
-    const nextAttemptMs =
-      data.nextAttemptAt?.toMillis?.() || 0;
-
-    const leaseUntilMs =
-      data.leaseUntil?.toMillis?.() || 0;
+    const attempts = getAttempts(data);
 
     const isReady =
       status === 'queued' ||
       status === 'retry';
 
-    const isExpiredLease =
+    const isExpiredProcessing =
       status === 'processing' &&
-      leaseUntilMs <= nowMs;
+      getLeaseUntilMs(data) <= now;
 
-    if (!isReady && !isExpiredLease) {
+    if (!isReady && !isExpiredProcessing) {
       return null;
     }
 
-    if (isReady && nextAttemptMs > nowMs) {
+    if (
+      isReady &&
+      getNextAttemptMs(data) > now
+    ) {
       return null;
     }
 
-    const attempts = Number(data.attempts || 0);
-
-    // Stop events that have exhausted their retry limit.
+    // Do not process an event beyond the attempt limit.
     if (attempts >= MAX_ATTEMPTS) {
       transaction.update(ref, {
         status: 'failed',
@@ -242,7 +273,7 @@ async function claimEvent(queueId) {
     const leaseToken = crypto.randomUUID();
 
     const leaseUntil = Timestamp.fromMillis(
-      nowMs + LEASE_MS
+      now + LEASE_MS
     );
 
     transaction.update(ref, {
@@ -260,17 +291,92 @@ async function claimEvent(queueId) {
       attempts: nextAttempts,
       maxAttempts: MAX_ATTEMPTS,
       leaseToken,
+      leaseUntil: leaseUntil.toMillis(),
     };
   });
 }
 
+// --------------------------------------------------
+// RENEW LEASE
+// --------------------------------------------------
+
 /**
- * Mark a successfully processed event.
+ * Extend the current worker's lease.
  *
- * IMPORTANT:
- * leaseToken must be the token returned by claimEvent().
+ * Worker must call this periodically during processing.
  *
- * A stale worker cannot complete an event claimed by another worker.
+ * Recommended heartbeat interval: 45 seconds.
+ *
+ * Returns:
+ * { success: true, leaseUntil: timestamp }
+ *
+ * Returns stale_lease or lease_expired if ownership
+ * is no longer valid.
+ */
+async function renewLease(queueId, leaseToken) {
+  const id = validateQueueId(queueId);
+  const token = validateLeaseToken(leaseToken);
+
+  const ref = collection.doc(id);
+
+  return db.runTransaction(async transaction => {
+    const snapshot = await transaction.get(ref);
+
+    if (!snapshot.exists) {
+      return {
+        success: false,
+        status: 'not_found',
+      };
+    }
+
+    const data = snapshot.data();
+
+    if (data.status !== 'processing') {
+      return {
+        success: false,
+        status: data.status || 'unknown',
+      };
+    }
+
+    if (data.leaseToken !== token) {
+      return {
+        success: false,
+        status: 'stale_lease',
+      };
+    }
+
+    const now = Date.now();
+
+    if (getLeaseUntilMs(data) <= now) {
+      return {
+        success: false,
+        status: 'lease_expired',
+      };
+    }
+
+    const leaseUntil = Timestamp.fromMillis(
+      now + LEASE_MS
+    );
+
+    transaction.update(ref, {
+      leaseUntil,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+
+    return {
+      success: true,
+      leaseUntil: leaseUntil.toMillis(),
+    };
+  });
+}
+
+// --------------------------------------------------
+// COMPLETE EVENT
+// --------------------------------------------------
+
+/**
+ * Complete an event only if the current worker
+ * still owns the valid lease.
  */
 async function completeEvent(queueId, leaseToken) {
   const id = validateQueueId(queueId);
@@ -304,10 +410,7 @@ async function completeEvent(queueId, leaseToken) {
       };
     }
 
-    const leaseUntilMs =
-      data.leaseUntil?.toMillis?.() || 0;
-
-    if (leaseUntilMs <= Date.now()) {
+    if (getLeaseUntilMs(data) <= Date.now()) {
       return {
         success: false,
         status: 'lease_expired',
@@ -331,16 +434,21 @@ async function completeEvent(queueId, leaseToken) {
   });
 }
 
+// --------------------------------------------------
+// FAIL EVENT / RETRY
+// --------------------------------------------------
+
 /**
- * Record a processing failure and schedule a retry.
+ * Mark an event failed or schedule a retry.
  *
- * IMPORTANT:
- * leaseToken must be the token returned by claimEvent().
+ * Requires the current worker's leaseToken.
  *
  * Retry delay:
- * 30 seconds, 60 seconds, 120 seconds, etc.
- *
- * Maximum attempts: 5
+ * Attempt 1: 30 seconds
+ * Attempt 2: 60 seconds
+ * Attempt 3: 120 seconds
+ * Attempt 4: 240 seconds
+ * Attempt 5: terminal failure
  */
 async function failEvent(queueId, leaseToken, error) {
   const id = validateQueueId(queueId);
@@ -368,7 +476,6 @@ async function failEvent(queueId, leaseToken, error) {
       };
     }
 
-    // Reject a worker whose claim has been replaced.
     if (data.leaseToken !== token) {
       return {
         success: false,
@@ -376,19 +483,16 @@ async function failEvent(queueId, leaseToken, error) {
       };
     }
 
-    const leaseUntilMs =
-      data.leaseUntil?.toMillis?.() || 0;
-
-    if (leaseUntilMs <= Date.now()) {
+    if (getLeaseUntilMs(data) <= Date.now()) {
       return {
         success: false,
         status: 'lease_expired',
       };
     }
 
-    const attempts = Number(data.attempts || 0);
+    const attempts = getAttempts(data);
 
-    // No more retries.
+    // Final failure after maximum attempts.
     if (attempts >= MAX_ATTEMPTS) {
       transaction.update(ref, {
         status: 'failed',
@@ -407,9 +511,9 @@ async function failEvent(queueId, leaseToken, error) {
       };
     }
 
-    // Exponential backoff.
     const delayMs = Math.min(
-      BASE_RETRY_MS * Math.pow(2, Math.max(0, attempts - 1)),
+      BASE_RETRY_MS *
+        Math.pow(2, Math.max(0, attempts - 1)),
       MAX_RETRY_MS
     );
 
@@ -432,13 +536,19 @@ async function failEvent(queueId, leaseToken, error) {
       status: 'retry',
       attempts,
       retryAfterMs: delayMs,
+      nextAttemptAt: nextAttemptAt.toMillis(),
     };
   });
 }
 
+// --------------------------------------------------
+// EXPORTS
+// --------------------------------------------------
+
 module.exports = {
   enqueueEvent,
   claimEvent,
+  renewLease,
   completeEvent,
   failEvent,
 };
