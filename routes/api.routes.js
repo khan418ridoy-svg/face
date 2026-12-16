@@ -35,6 +35,7 @@ const {
 const meta = require('../services/meta.service');
 const trace = require('../services/bot/trace.service');
 const facebookPostMapRoutes = require('./facebookPostMap.routes');
+const facebookProductPostsRoutes = require('./facebookProductPosts.routes');
 
 // --------------------------------------------------
 // CUSTOMER PROFILE CACHE
@@ -191,6 +192,16 @@ router.use(async (req, res, next) => {
 router.use(
   '/facebook-post-maps',
   facebookPostMapRoutes
+);
+
+
+// --------------------------------------------------
+// FACEBOOK PRODUCT POSTS
+// --------------------------------------------------
+
+router.use(
+  '/facebook-product-posts',
+  facebookProductPostsRoutes
 );
 // --------------------------------------------------
 // RESPONSE HELPERS
