@@ -353,19 +353,51 @@ async function sendPublicCommentReply(commentId, accessToken) {
 // PRIVATE MESSENGER REPLY
 // --------------------------------------------------
 
+
 async function sendPrivateCommentReply(
-  commentId,
+  pageId,
   accessToken,
+  commentId,
   message
 ) {
-  return graphPost(
-    `${encodeURIComponent(commentId)}/private_replies`,
-    accessToken,
-    {
-      message,
-    }
+  if (!accessToken) {
+    throw new Error('Facebook Page Access Token পাওয়া যায়নি।');
+  }
+
+  const url = new URL(
+    `${GRAPH_URL}/${encodeURIComponent(pageId)}/messages`
   );
+
+  url.searchParams.set('access_token', accessToken);
+
+  const response = await fetch(url.toString(), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      recipient: {
+        comment_id: commentId,
+      },
+      message: {
+        text: message,
+      },
+    }),
+    signal: AbortSignal.timeout(12000),
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.error) {
+    throw new Error(
+      data.error?.message ||
+      `Facebook Private Reply API Error: ${response.status}`
+    );
+  }
+
+  return data;
 }
+
 
 // --------------------------------------------------
 // PROCESS FACEBOOK COMMENT
@@ -486,12 +518,12 @@ async function handleComment(pageId, value) {
 
     // PRIVATE INBOX REPLY
     try {
-      const result = await sendPrivateCommentReply(
-        commentId,
-        config.accessToken,
-        details.text
-      );
-
+     const result = await sendPrivateCommentReply(
+  pageId,
+  config.accessToken,
+  commentId,
+  details.text
+);
       privateReplySent = true;
 
       await updateCommentStatus(commentId, {
