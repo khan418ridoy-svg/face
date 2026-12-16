@@ -1305,14 +1305,22 @@ async function decide({
     const remaining =
       Math.max(0, Number(variant.stock) || 0) - alreadyInOrder;
 
-    if (remaining < qty) {
+       if (remaining <= 0) {
       return {
-     text:
-  'দুঃখিত! এই পরিমাণটি এখন দেওয়া সম্ভব হচ্ছে না। কম পরিমাণ নিতে চান?',
-        qr: quantityPicker(product, {
-          ...variant,
-          stock: Math.max(0, remaining),
-        }).qr,
+        text:
+          'দুঃখিত! এই ভ্যারিয়েন্টটি এখন স্টকে নেই। অন্য সাইজ বা রঙ বেছে নিন।',
+        qr: variantPicker(
+          product,
+          getActiveInStockVariants(product)
+        ).qr,
+      };
+    }
+
+    if (qty > remaining) {
+      return {
+        text:
+          'দুঃখিত! এই পরিমাণটি এখন দেওয়া সম্ভব হচ্ছে না। কম পরিমাণ লিখুন।',
+        qr: [],
       };
     }
 
