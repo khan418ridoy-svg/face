@@ -20,7 +20,9 @@ const {
 } = require('../services/bot/pages.service');
 
 const {
-  resetSession
+  resetSession,
+  listHandoverSessions,
+  resumeAI
 } = require('../services/bot/session.service');
 
 const {
@@ -122,6 +124,20 @@ function wrap(fn) {
   };
 }
 
+function validateAgentId(value, label) {
+  const id = String(value || '').trim();
+
+  if (!id) {
+    throw new Error(`${label} প্রয়োজন।`);
+  }
+
+  if (id.length > 200) {
+    throw new Error(`${label} সঠিক নয়।`);
+  }
+
+  return id;
+}
+
 // --------------------------------------------------
 // GEMINI STATUS
 // --------------------------------------------------
@@ -134,15 +150,10 @@ router.get(
     return {
       gemini: {
         configured: status.configured,
-
         totalKeys: status.totalKeys,
-
         preferredModels: status.preferredModels,
-
         discoveredModels: status.discoveredModels,
-
         modelCacheAge: status.modelCacheAge,
-
         settings: status.settings
       }
     };
@@ -166,17 +177,12 @@ router.post(
 
     const result = await gemini.validateApiKeys(keys);
 
-    // Never return API key values.
     return {
       validation: {
         totalKeys: result.totalKeys,
-
         validCount: result.validKeys.length,
-
         invalidCount: result.invalidKeys.length,
-
         invalidKeyNumbers: result.invalidKeys,
-
         success: result.validKeys.length > 0
       }
     };
@@ -230,13 +236,9 @@ Schema:
     return {
       test: {
         success: true,
-
         model: result.model,
-
         attempts: result.attempts,
-
         finishReason: result.finishReason,
-
         response: result.json
       }
     };
@@ -391,6 +393,61 @@ router.delete(
 );
 
 // --------------------------------------------------
+// AGENT INBOX - HANDOVER CONVERSATIONS
+// --------------------------------------------------
+
+router.get(
+  '/agent/conversations',
+  wrap(async (req) => {
+    const pageId = req.query.pageId
+      ? validateAgentId(req.query.pageId, 'Page ID')
+      : '';
+
+    const conversations = await listHandoverSessions(pageId);
+
+    return {
+      conversations: conversations.map(item => ({
+        pageId: item.pageId,
+        psid: item.psid,
+        handoverAt: item.handoverAt,
+        updatedAt: item.updatedAt
+      })),
+
+      total: conversations.length
+    };
+  })
+);
+
+// --------------------------------------------------
+// AGENT INBOX - RESUME AI FOR CUSTOMER
+// --------------------------------------------------
+
+router.post(
+  '/agent/conversations/:pageId/:psid/resume',
+  wrap(async (req) => {
+    const pageId = validateAgentId(
+      req.params.pageId,
+      'Page ID'
+    );
+
+    const psid = validateAgentId(
+      req.params.psid,
+      'Customer ID'
+    );
+
+    const result = await resumeAI(
+      pageId,
+      psid
+    );
+
+    return {
+      message: 'এই কাস্টমারের জন্য AI আবার চালু হয়েছে।',
+      ...result
+    };
+  })
+);
+
+// --------------------------------------------------
 // FACEBOOK BOT TEST
 // --------------------------------------------------
 
@@ -425,27 +482,18 @@ router.post(
 
     const cfg = {
       pageId: key,
-
       mode: real?.mode || 'all',
-
       collectionIds: real?.collectionIds || [],
-
       accessToken: '',
-
       active: true
     };
 
     const result = await handleIncoming({
       pageId: key,
-
       psid: 'tester',
-
       text: String(text),
-
       payload: String(payload),
-
       dry: true,
-
       cfg
     });
 
