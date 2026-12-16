@@ -36,6 +36,92 @@ const meta = require('../services/meta.service');
 const trace = require('../services/bot/trace.service');
 
 // --------------------------------------------------
+// CUSTOMER PROFILE CACHE
+// --------------------------------------------------
+
+const customerProfileCache = new Map();
+
+const CUSTOMER_PROFILE_TTL = 12 * 60 * 60 * 1000;
+const CUSTOMER_PROFILE_FAIL_TTL = 2 * 60 * 1000;
+
+async function getCustomerProfile(pageId, psid) {
+  const cacheKey = `${pageId}:${psid}`;
+  const cached = customerProfileCache.get(cacheKey);
+
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.profile;
+  }
+
+  try {
+    const page = await getPageConfig(pageId);
+
+    if (!page?.accessToken) {
+      throw new Error('Page access token পাওয়া যায়নি।');
+    }
+
+    const graphVersion = process.env.GRAPH_VERSION || 'v21.0';
+
+    const url = new URL(
+      `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(psid)}`
+    );
+
+    url.searchParams.set('fields', 'first_name,last_name');
+    url.searchParams.set('access_token', page.accessToken);
+
+    const response = await fetch(url, {
+      method: 'GET',
+      signal: AbortSignal.timeout(8000)
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+      throw new Error(
+        data.error?.message || `Facebook API error: ${response.status}`
+      );
+    }
+
+    const firstName = String(data.first_name || '').trim();
+    const lastName = String(data.last_name || '').trim();
+
+    const name = [firstName, lastName]
+      .filter(Boolean)
+      .join(' ')
+      .trim();
+
+    const profile = name
+      ? { name }
+      : null;
+
+    customerProfileCache.set(cacheKey, {
+      profile,
+      expiresAt: Date.now() + (
+        profile
+          ? CUSTOMER_PROFILE_TTL
+          : CUSTOMER_PROFILE_FAIL_TTL
+      )
+    });
+
+    return profile;
+
+  } catch (error) {
+    console.warn(
+      '[AGENT CUSTOMER PROFILE]',
+      pageId,
+      psid,
+      error.message
+    );
+
+    customerProfileCache.set(cacheKey, {
+      profile: null,
+      expiresAt: Date.now() + CUSTOMER_PROFILE_FAIL_TTL
+    });
+
+    return null;
+  }
+}
+
+// --------------------------------------------------
 // ADMIN AUTHENTICATION
 // --------------------------------------------------
 
@@ -405,15 +491,26 @@ router.get(
 
     const conversations = await listHandoverSessions(pageId);
 
-    return {
-      conversations: conversations.map(item => ({
-        pageId: item.pageId,
-        psid: item.psid,
-        handoverAt: item.handoverAt,
-        updatedAt: item.updatedAt
-      })),
+    const enrichedConversations = await Promise.all(
+      conversations.map(async (item) => {
+        const profile = await getCustomerProfile(
+          item.pageId,
+          item.psid
+        );
 
-      total: conversations.length
+        return {
+          pageId: item.pageId,
+          psid: item.psid,
+          customerName: profile?.name || '',
+          handoverAt: item.handoverAt,
+          updatedAt: item.updatedAt
+        };
+      })
+    );
+
+    return {
+      conversations: enrichedConversations,
+      total: enrichedConversations.length
     };
   })
 );
