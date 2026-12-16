@@ -1,3 +1,4 @@
+
 <!doctype html>
 <html lang="bn">
 <head>
@@ -67,6 +68,9 @@ nav{display:flex;gap:6px;flex-wrap:wrap}nav button{background:var(--card);color:
     <button data-t="pages">📄 পেজ ও সেটিং</button>
     <button data-t="test">💬 টেস্ট চ্যাট</button>
     <button data-t="sys">🗂️ ক্যাশ ও লগ</button>
+     <a href="./gemini.html" >
+  <button type="button">Gemini</button>
+</a>
   </nav>
 
   <section id="t-flow" class="card">
@@ -119,7 +123,6 @@ const el = (t, props = {}, ...kids) => { const e = Object.assign(document.create
 const auth = getAuth(initializeApp(CFG.firebase));
 let timer = null, collections = [], pagesData = [];
 
-// ---------- login ----------
 $('#lbtn').onclick = async () => {
   $('#lmsg').textContent = '';
   try { await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value); }
@@ -134,21 +137,24 @@ onAuthStateChanged(auth, (u) => {
 
 async function api(path, body, method) {
   const token = await auth.currentUser.getIdToken();
-  const r = await fetch(path, { method: method || (body ? 'POST' : 'GET'), headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const r = await fetch(path, {
+    method: method || (body ? 'POST' : 'GET'),
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined
+  });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
 
-// ---------- tabs ----------
 $('#tabs').onclick = (e) => {
-  const t = e.target.dataset?.t; if (!t) return;
+  const t = e.target.dataset?.t;
+  if (!t) return;
   document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('on', b === e.target));
   ['flow', 'pages', 'test', 'sys'].forEach((x) => { $('#t-' + x).hidden = x !== t; });
   refreshLive();
 };
 
-// ---------- diagram ----------
 const NODES = [
   { id: 'webhook', i: '📩', t: 'মেসেজ আসে', d: 'Meta webhook' },
   { id: 'typing_on', i: '✍️', t: 'Typing On', d: '"লিখছে…" দেখায়' },
@@ -161,25 +167,36 @@ const NODES = [
   { id: 'typing_off', i: '✅', t: 'Typing Off', d: 'শেষ' },
 ];
 const W = 160, H = 86, GX = 190, Y1 = 28, Y2 = 186;
-const pos = (n) => (n < 5 ? { x: 20 + n * GX, y: Y1 } : { x: 20 + (9 - n) * GX, y: Y2 }); // 2nd row dane theke baye
+const pos = (n) => (n < 5 ? { x: 20 + n * GX, y: Y1 } : { x: 20 + (9 - n) * GX, y: Y2 });
 const NS = 'http://www.w3.org/2000/svg';
-const s = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const s = (tag, attrs = {}, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+};
 
 function drawDiagram(run) {
-  const svg = $('#dg'); svg.replaceChildren();
+  const svg = $('#dg');
+  svg.replaceChildren();
+
   const status = (id) => {
     const st = run?.steps?.[id]?.status;
     if (st) return st;
     return run?.done ? 'skip' : 'waiting';
   };
+
   const edgeCls = (id) => ({ done: 'done', running: 'running', error: 'error' }[status(id)] || '');
+
   for (let n = 1; n < NODES.length; n++) {
-    const a = pos(n - 1), b = pos(n); let d;
+    const a = pos(n - 1), b = pos(n);
+    let d;
     if (n === 5) d = `M${a.x + W / 2},${a.y + H} L${b.x + W / 2},${b.y}`;
     else if (n < 5) d = `M${a.x + W},${a.y + H / 2} L${b.x},${b.y + H / 2}`;
     else d = `M${a.x},${a.y + H / 2} L${b.x + W},${b.y + H / 2}`;
     svg.append(s('path', { d, class: 'edge ' + edgeCls(NODES[n].id) }));
   }
+
   NODES.forEach((nd, n) => {
     const p = pos(n), st = status(nd.id), step = run?.steps?.[nd.id];
     const g = s('g', { class: 'node ' + st });
@@ -191,50 +208,123 @@ function drawDiagram(run) {
     g.append(s('text', { x: p.x + 12, y: p.y + 72, class: 's' }, label));
     svg.append(g);
   });
+
   const last = $('#last');
   last.className = run?.error ? 'mut err' : 'mut';
   last.textContent = run
-    ? `"${(run.meta.text || '').slice(0, 80)}" · ${run.done ? 'মোট ' + run.ms + 'ms' : 'চলছে…'}${run.error ? ' · ERROR: ' + run.error : ''}`
+    ? `"${(run.meta?.text || '').slice(0, 80)}" · ${run.done ? 'মোট ' + run.ms + 'ms' : 'চলছে…'}${run.error ? ' · ERROR: ' + run.error : ''}`
     : 'এখনো কোনো মেসেজ আসেনি। "টেস্ট চ্যাট" থেকে একটা মেসেজ পাঠিয়ে দেখুন।';
 }
 
-// ---------- logs & cache ----------
 function drawLogs(logs) {
-  const box = $('#logs'); box.replaceChildren();
-  if (!logs.length) return box.append(el('p', { className: 'mut', textContent: 'কিছু নেই।' }));
+  const box = $('#logs');
+  box.replaceChildren();
+
+  if (!Array.isArray(logs) || !logs.length) {
+    return box.append(el('p', { className: 'mut', textContent: 'কিছু নেই।' }));
+  }
+
   for (const l of logs) {
-    const done = Object.values(l.steps).filter((x) => x.status === 'done').length;
+    const steps = l.steps || {};
+    const meta = l.meta || {};
+    const done = Object.values(steps).filter((x) => x.status === 'done').length;
+
     box.append(el('div', { className: 'log' },
-      el('b', { textContent: new Date(l.at).toLocaleTimeString() + ' ' }),
-      el('span', { textContent: `[${String(l.meta.pageId).slice(-6)}/${String(l.meta.psid).slice(-5)}] ${(l.meta.text || '').slice(0, 70)} ` }),
-      el('span', { className: l.error ? 'err' : 'mut', textContent: l.error ? 'ERROR: ' + l.error : `${done} ধাপ · ${l.ms || 0}ms` })));
+      el('b', { textContent: new Date(l.at || Date.now()).toLocaleTimeString() + ' ' }),
+      el('span', { textContent: `[${String(meta.pageId || '').slice(-6)}/${String(meta.psid || '').slice(-5)}] ${(meta.text || '').slice(0, 70)} ` }),
+      el('span', {
+        className: l.error ? 'err' : 'mut',
+        textContent: l.error ? 'ERROR: ' + l.error : `${done} ধাপ · ${l.ms || 0}ms`
+      })
+    ));
   }
 }
+
 function drawCache(c) {
-  const box = $('#cache'); box.replaceChildren();
+  const box = $('#cache');
+  box.replaceChildren();
+
+  if (!c || typeof c !== 'object' || !('products' in c)) {
+    $('#cmsg').textContent = 'Cache API থেকে সঠিক তথ্য পাওয়া যায়নি।';
+    return;
+  }
+
   const t = (x) => (x ? new Date(x).toLocaleTimeString() : '—');
-  [['প্রোডাক্ট', c.products], ['কালেকশন', c.collections], ['শেষ লোড', t(c.loadedAt)], ['শেষ meta check', t(c.checkedAt)], ['মোট লোড', c.loads]]
-    .forEach(([k, v]) => box.append(el('div', {}, el('span', { className: 'mut', textContent: k }), el('b', { textContent: String(v) }))));
-  $('#cmsg').textContent = 'শেষ সিদ্ধান্ত: ' + c.lastCheck;
+
+  [
+    ['প্রোডাক্ট', c.products],
+    ['কালেকশন', c.collections],
+    ['শেষ লোড', t(c.loadedAt)],
+    ['শেষ meta check', t(c.checkedAt)],
+    ['মোট লোড', c.loads]
+  ].forEach(([k, v]) => {
+    box.append(el('div', {},
+      el('span', { className: 'mut', textContent: k }),
+      el('b', { textContent: String(v ?? '—') })
+    ));
+  });
+
+  $('#cmsg').textContent = 'শেষ সিদ্ধান্ত: ' + (c.lastCheck || 'তথ্য পাওয়া গেছে');
 }
-$('#crf').onclick = async () => { try { drawCache(await api('/api/cache/refresh', {})); } catch (e) { $('#cmsg').textContent = e.message; } };
+
+$('#crf').onclick = async () => {
+  const btn = $('#crf');
+  btn.disabled = true;
+  btn.textContent = 'রিফ্রেশ হচ্ছে…';
+
+  try {
+    const response = await api('/api/cache/refresh', {});
+    drawCache(response.cache);
+  } catch (e) {
+    $('#cmsg').textContent = 'Cache refresh ব্যর্থ: ' + e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'এখনই রিফ্রেশ';
+  }
+};
 
 async function refreshLive() {
   if (!auth.currentUser) return;
+
   try {
-    const logs = await api('/api/logs');
-    if (!$('#t-flow').hidden) drawDiagram(logs[0]);
-    if (!$('#t-sys').hidden) { drawLogs(logs); drawCache(await api('/api/cache')); }
-  } catch (e) { $('#last').textContent = e.message; $('#last').className = 'mut err'; }
+    const logsResponse = await api('/api/logs');
+    const logs = Array.isArray(logsResponse.logs) ? logsResponse.logs : [];
+
+    if (!$('#t-flow').hidden) {
+      drawDiagram(logs[0] || null);
+    }
+
+    if (!$('#t-sys').hidden) {
+      drawLogs(logs);
+      const cacheResponse = await api('/api/cache');
+      drawCache(cacheResponse.cache);
+    }
+  } catch (e) {
+    $('#last').textContent = 'Dashboard refresh error: ' + e.message;
+    $('#last').className = 'mut err';
+  }
 }
 
-// ---------- pages & settings ----------
 async function loadPages() {
-  [collections, pagesData] = await Promise.all([api('/api/collections'), api('/api/pages')]);
-  const box = $('#pages'); box.replaceChildren();
-  if (!pagesData.length) box.append(el('p', { className: 'mut', textContent: 'এখনো কোনো পেজ সংযুক্ত নেই। উপরের বাটনে Facebook লগইন করুন।' }));
+  const [collectionsResponse, pagesResponse] = await Promise.all([
+    api('/api/collections'),
+    api('/api/pages')
+  ]);
+
+  collections = Array.isArray(collectionsResponse.collections) ? collectionsResponse.collections : [];
+  pagesData = Array.isArray(pagesResponse.pages) ? pagesResponse.pages : [];
+
+  const box = $('#pages');
+  box.replaceChildren();
+
+  if (!pagesData.length) {
+    box.append(el('p', { className: 'mut', textContent: 'এখনো কোনো পেজ সংযুক্ত নেই। উপরের বাটনে Facebook লগইন করুন।' }));
+  }
+
   for (const p of pagesData) box.append(pageCard(p));
-  const sel = $('#tpage'); sel.replaceChildren(el('option', { value: '', textContent: 'ডিফল্ট (সব কালেকশন)' }));
+
+  const sel = $('#tpage');
+  sel.replaceChildren(el('option', { value: '', textContent: 'ডিফল্ট (সব কালেকশন)' }));
   pagesData.forEach((p) => sel.append(el('option', { value: p.pageId, textContent: p.name || p.pageId })));
 }
 
@@ -243,86 +333,210 @@ function pageCard(p) {
   const mAll = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode !== 'selected' });
   const mSel = el('input', { type: 'radio', name: 'm' + p.pageId, checked: p.mode === 'selected' });
   const cols = el('div', { className: 'cols' });
+
   const boxes = collections.map((c) => {
     const cb = el('input', { type: 'checkbox', value: c.id, checked: (p.collectionIds || []).includes(c.id) });
-    cols.append(el('label', {}, cb, ' ' + c.name)); return cb;
+    cols.append(el('label', {}, cb, ' ' + c.name));
+    return cb;
   });
+
   if (!collections.length) cols.append(el('span', { className: 'mut', textContent: 'কোনো কালেকশন পাওয়া যায়নি' }));
+
   const sync = () => { cols.hidden = !mSel.checked; };
-  mAll.onchange = mSel.onchange = sync; sync();
+  mAll.onchange = mSel.onchange = sync;
+  sync();
+
   const msg = el('span', { className: 'mut' });
   const save = el('button', { textContent: 'Save' });
+
   save.onclick = async () => {
-    try { await api(`/api/pages/${p.pageId}/settings`, { active: act.checked, mode: mSel.checked ? 'selected' : 'all', collectionIds: boxes.filter((b) => b.checked).map((b) => b.value) }); msg.textContent = '✔ Save হয়েছে'; }
-    catch (e) { msg.textContent = e.message; }
+    try {
+      await api(`/api/pages/${p.pageId}/settings`, {
+        active: act.checked,
+        mode: mSel.checked ? 'selected' : 'all',
+        collectionIds: boxes.filter((b) => b.checked).map((b) => b.value)
+      });
+      msg.textContent = '✔ Save হয়েছে';
+    } catch (e) {
+      msg.textContent = e.message;
+    }
   };
+
   const sub = el('button', { className: 'ghost', textContent: 'Webhook জোড়া লাগান' });
-  sub.onclick = async () => { try { await api(`/api/pages/${p.pageId}/subscribe`, {}); msg.textContent = '✔ জোড়া লেগেছে'; loadPages(); } catch (e) { msg.textContent = e.message; } };
+  sub.onclick = async () => {
+    try {
+      await api(`/api/pages/${p.pageId}/subscribe`, {});
+      msg.textContent = '✔ জোড়া লেগেছে';
+      loadPages();
+    } catch (e) {
+      msg.textContent = e.message;
+    }
+  };
+
   const del = el('button', { className: 'danger', textContent: 'সরান' });
-  del.onclick = async () => { if (confirm((p.name || p.pageId) + ' সরাবেন?')) { await api('/api/pages/' + p.pageId, null, 'DELETE'); loadPages(); } };
+  del.onclick = async () => {
+    if (confirm((p.name || p.pageId) + ' সরাবেন?')) {
+      await api('/api/pages/' + p.pageId, null, 'DELETE');
+      loadPages();
+    }
+  };
 
   return el('div', { className: 'pgc' },
-    el('div', { className: 'row', style: 'margin:0' }, p.picture ? el('img', { src: p.picture, alt: '' }) : el('img', {}),
-      el('div', {}, el('b', { textContent: p.name || p.pageId }), el('div', { className: 'mut', textContent: 'ID: ' + p.pageId }))),
+    el('div', { className: 'row', style: 'margin:0' },
+      p.picture ? el('img', { src: p.picture, alt: '' }) : el('img', {}),
+      el('div', {},
+        el('b', { textContent: p.name || p.pageId }),
+        el('div', { className: 'mut', textContent: 'ID: ' + p.pageId })
+      )
+    ),
     el('div', {},
-      el('span', { className: 'badge ' + (p.hasToken && !p.tokenInvalid ? 'ok' : 'bad'), textContent: p.hasToken && !p.tokenInvalid ? 'token ঠিক আছে' : 'আবার Meta login দিন' }), ' ',
-      el('span', { className: 'badge ' + (p.subscribed ? 'ok' : 'bad'), textContent: p.subscribed ? 'webhook যুক্ত' : 'webhook যুক্ত নয়' })),
+      el('span', {
+        className: 'badge ' + (p.hasToken && !p.tokenInvalid ? 'ok' : 'bad'),
+        textContent: p.hasToken && !p.tokenInvalid ? 'token ঠিক আছে' : 'আবার Meta login দিন'
+      }),
+      ' ',
+      el('span', {
+        className: 'badge ' + (p.subscribed ? 'ok' : 'bad'),
+        textContent: p.subscribed ? 'webhook যুক্ত' : 'webhook যুক্ত নয়'
+      })
+    ),
     el('label', {}, act, ' বট চালু'),
     el('div', {}, el('label', {}, mAll, ' সব কালেকশন '), el('label', {}, mSel, ' নির্বাচিত কালেকশন')),
-    cols, el('div', { className: 'row', style: 'margin:0' }, save, sub, del), msg);
+    cols,
+    el('div', { className: 'row', style: 'margin:0' }, save, sub, del),
+    msg
+  );
 }
 
-// ---------- Meta (Facebook) login ----------
 function loadFB() {
   return new Promise((res, rej) => {
     if (window.FB) return res();
-    window.fbAsyncInit = () => { FB.init({ appId: CFG.metaAppId, cookie: false, xfbml: false, version: CFG.graphVersion }); res(); };
-    const sc = document.createElement('script'); sc.src = 'https://connect.facebook.net/en_US/sdk.js'; sc.async = true; sc.onerror = () => rej(new Error('Facebook SDK লোড হয়নি')); document.head.append(sc);
+    window.fbAsyncInit = () => {
+      FB.init({ appId: CFG.metaAppId, cookie: false, xfbml: false, version: CFG.graphVersion });
+      res();
+    };
+    const sc = document.createElement('script');
+    sc.src = 'https://connect.facebook.net/en_US/sdk.js';
+    sc.async = true;
+    sc.onerror = () => rej(new Error('Facebook SDK লোড হয়নি'));
+    document.head.append(sc);
   });
 }
+
 $('#fbl').onclick = async () => {
   const m = $('#fbmsg');
-  if (!CFG.metaAppId) { m.textContent = '.env-এ META_APP_ID দিন'; return; }
+  if (!CFG.metaAppId) {
+    m.textContent = '.env-এ META_APP_ID দিন';
+    return;
+  }
+
   try {
-    m.textContent = 'Facebook খুলছে…'; await loadFB();
-    const opts = CFG.loginConfigId ? { config_id: CFG.loginConfigId } : { scope: 'pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement' };
+    m.textContent = 'Facebook খুলছে…';
+    await loadFB();
+
+    const opts = CFG.loginConfigId
+      ? { config_id: CFG.loginConfigId }
+      : { scope: 'pages_show_list,pages_messaging,pages_manage_metadata,pages_read_engagement' };
+
     FB.login((resp) => {
       const t = resp?.authResponse?.accessToken;
-      if (!t) { m.textContent = 'লগইন বাতিল হয়েছে'; return; }
+      if (!t) {
+        m.textContent = 'লগইন বাতিল হয়েছে';
+        return;
+      }
+
       m.textContent = 'পেজ ও টোকেন আনা হচ্ছে…';
-      api('/api/meta/connect', { accessToken: t }).then((r) => { m.textContent = `✔ ${r.length}টি পেজ সংযুক্ত হয়েছে`; loadPages(); }).catch((e) => { m.textContent = e.message; });
+      api('/api/meta/connect', { accessToken: t })
+        .then((r) => {
+          const count = Array.isArray(r.pages) ? r.pages.length : 0;
+          m.textContent = `✔ ${count}টি পেজ সংযুক্ত হয়েছে`;
+          loadPages();
+        })
+        .catch((e) => { m.textContent = e.message; });
     }, opts);
-  } catch (e) { m.textContent = e.message; }
+  } catch (e) {
+    m.textContent = e.message;
+  }
 };
 
-// ---------- test chat ----------
-const bubble = (cls, t) => { $('#chat').append(el('div', { className: 'b ' + cls, textContent: t })); $('#chat').scrollTop = 1e9; };
+const bubble = (cls, t) => {
+  $('#chat').append(el('div', { className: 'b ' + cls, textContent: t }));
+  $('#chat').scrollTop = 1e9;
+};
+
 function showCards(cards) {
   const row = el('div', { className: 'cards' });
+
   for (const c of cards) {
-    const b = el('button', { textContent: '🛒 অর্ডার করব' }); b.onclick = () => test({ payload: 'ORDER:' + c.sku }, '🛒 ' + c.title);
-    row.append(el('div', { className: 'pc' }, el('div', { className: 'im' }, c.image ? el('img', { src: c.image, alt: '' }) : '🛍️'),
-      el('div', { className: 't' }, el('b', { textContent: c.title }), el('div', { className: 'mut', textContent: c.subtitle })), b));
+    const b = el('button', { textContent: '🛒 অর্ডার করব' });
+    b.onclick = () => test({ payload: 'ORDER:' + c.sku }, '🛒 ' + c.title);
+
+    row.append(el('div', { className: 'pc' },
+      el('div', { className: 'im' }, c.image ? el('img', { src: c.image, alt: '' }) : '🛍️'),
+      el('div', { className: 't' },
+        el('b', { textContent: c.title }),
+        el('div', { className: 'mut', textContent: c.subtitle })
+      ),
+      b
+    ));
   }
-  $('#chat').append(row); $('#chat').scrollTop = 1e9;
+
+  $('#chat').append(row);
+  $('#chat').scrollTop = 1e9;
 }
+
 async function test(body, shown) {
   if (shown) bubble('u', shown);
+
   try {
     const r = await api('/api/test', { pageId: $('#tpage').value, ...body });
+
     if (r.reply) bubble('k', r.reply);
     if (r.cards?.length) showCards(r.cards);
-    const qr = $('#qr'); qr.replaceChildren();
-    for (const q of r.quickReplies || []) { const b = el('button', { className: 'ghost', textContent: q.title }); b.onclick = () => test({ payload: q.payload }, q.title); qr.append(b); }
-  } catch (e) { bubble('k', 'ERROR: ' + e.message); }
+
+    const qr = $('#qr');
+    qr.replaceChildren();
+
+    for (const q of r.quickReplies || []) {
+      const b = el('button', { className: 'ghost', textContent: q.title });
+      b.onclick = () => test({ payload: q.payload }, q.title);
+      qr.append(b);
+    }
+  } catch (e) {
+    bubble('k', 'ERROR: ' + e.message);
+  }
+
   refreshLive();
 }
-$('#send').onclick = () => { const t = $('#msg').value.trim(); if (!t) return; $('#msg').value = ''; test({ text: t }, t); };
-$('#msg').onkeydown = (e) => { if (e.key === 'Enter') $('#send').click(); };
-$('#reset').onclick = async () => { $('#chat').replaceChildren(); $('#qr').replaceChildren(); await api('/api/test', { reset: true, pageId: $('#tpage').value }).catch(() => {}); };
+
+$('#send').onclick = () => {
+  const t = $('#msg').value.trim();
+  if (!t) return;
+  $('#msg').value = '';
+  test({ text: t }, t);
+};
+
+$('#msg').onkeydown = (e) => {
+  if (e.key === 'Enter') $('#send').click();
+};
+
+$('#reset').onclick = async () => {
+  $('#chat').replaceChildren();
+  $('#qr').replaceChildren();
+  await api('/api/test', { reset: true, pageId: $('#tpage').value }).catch(() => {});
+};
+
 $('#tpage').onchange = () => $('#reset').click();
 
-async function boot() { drawDiagram(null); try { await loadPages(); } catch (e) { $('#fbmsg').textContent = e.message; } refreshLive(); }
+async function boot() {
+  drawDiagram(null);
+  try {
+    await loadPages();
+  } catch (e) {
+    $('#fbmsg').textContent = e.message;
+  }
+  refreshLive();
+}
 </script>
 </body>
 </html>
