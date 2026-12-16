@@ -90,6 +90,7 @@ const MAIN_QR = [
 
 const NO_STOCK_QR = [
   { title: '👖 Pant দেখান', payload: 'Q_PANT' },
+  { title: '👕 Shirt দেখান', payload: 'Q_SHIRT' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
 ];
 
@@ -98,6 +99,7 @@ const QR_TEXT = {
   Q_ORDER: 'আমি অর্ডার করতে চাই',
   Q_DELIVERY: 'ডেলিভারি চার্জ কত?',
   Q_PANT: 'Pant দেখান',
+  Q_SHIRT: 'Shirt দেখান',
 };
 
 const ORDER_QR = [
