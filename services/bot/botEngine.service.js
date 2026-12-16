@@ -142,7 +142,8 @@ Rules:
 - Product card gulo system nijei niche dekhabe.
   Reply-te product-er list likhbe na.
 - Customer product code/SKU likhle sei product-e milao.
-- Size/color na bujhle jiggesh koro.
+- Order-er somoy color, size o quantity ekshathe jiggesh korbe na. Server age color, tarpor oi color-er available size, tarpor stock-onujayi quantity button dekhabe.
+- Product-er color/size/quantity button server thekei dekhano hoy; nijer reply-te egulo eksathe jiggesh korbe na.
 - Order korte chaile ORDER_STATE-er MISSING field gulo ek ek kore jiggesh koro.
 - Customer ja bole ni tai baniye likhbe na.
 - items: customer ei porjonto ja ja chaise tar PURO list.
@@ -150,7 +151,7 @@ Rules:
 - zone: ঢাকার ভেতরে হলে "inside", বাইরে হলে "outside"।
 - Customer manush-er sathe kotha bolte chaile intent "handover".
 - Delivery charge: ঢাকার ভেতরে ${DELIVERY.inside} টাকা, ঢাকার বাইরে ${DELIVERY.outside} টাকা। এই প্রশ্নে সরাসরি উত্তর দেবে, কখনো handover intent দেবে না।
-- Customer আগে দেখানো একটিমাত্র product-এর পর order korte chai বললে সেই product-টাই বুঝবে; আবার product-এর নাম জিজ্ঞেস করবে না।
+- Customer আগে দেখানো একটিমাত্র product-এর পর order korte chai বললে সেই product-টাই বুঝবে; আবার product-er নাম জিজ্ঞেস করবে না।
 - extract/search-er field-e shudhu customer ja bolechhe tai; na bolle khali/null.
 `;
 
@@ -223,7 +224,7 @@ function priceOrder(o, index) {
     const hit = index.get(UP(item.variantSku));
 
     if (!hit) {
-      problems.push(`${item.variantSku} পাওয়া যায়নি`);
+      problems.push(\`\${item.variantSku} পাওয়া যায়নি\`);
       continue;
     }
 
@@ -232,7 +233,7 @@ function priceOrder(o, index) {
 
     if ((v.stock ?? 0) < item.qty) {
       problems.push(
-        `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${v.stock ?? 0}টি`
+        \`\${p.name || p.title} (\${labelOf(v)}) স্টকে আছে \${v.stock ?? 0}টি\`
       );
     }
 
@@ -266,37 +267,37 @@ function priceOrder(o, index) {
 function summaryText(o, priced) {
   const lines = priced.lines.map(
     (line, i) =>
-      `${i + 1}) ${line.name}${
+      \`\${i + 1}) \${line.name}\${
         line.color || line.size
-          ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
+          ? \` (\${[line.color, line.size].filter(Boolean).join('/')})\`
           : ''
-      } x${line.qty} = ${line.lineTotal}৳`
+      } x\${line.qty} = \${line.lineTotal}৳\`
   );
 
   return [
     '🧾 আপনার অর্ডার:',
     ...lines,
     '',
-    `সাবটোটাল: ${priced.subtotal}৳`,
-    `ডেলিভারি চার্জ: ${priced.delivery}৳`,
-    `মোট: ${priced.total}৳`,
+    \`সাবটোটাল: \${priced.subtotal}৳\`,
+    \`ডেলিভারি চার্জ: \${priced.delivery}৳\`,
+    \`মোট: \${priced.total}৳\`,
     '',
-    `নাম: ${o.name}`,
-    `ফোন: ${o.phone}`,
-    `ঠিকানা: ${o.address}`,
+    \`নাম: \${o.name}\`,
+    \`ফোন: \${o.phone}\`,
+    \`ঠিকানা: \${o.address}\`,
     '',
     'সব ঠিক থাকলে কনফার্ম করুন 👇',
   ].join('\n');
 }
 
 const makeOrderId = () =>
-  `NF${new Date()
+  \`NF\${new Date()
     .toISOString()
     .slice(2, 10)
-    .replace(/-/g, '')}-${Math.random()
+    .replace(/-/g, '')}-\${Math.random()
     .toString(36)
     .slice(2, 6)
-    .toUpperCase()}`;
+    .toUpperCase()}\`;
 
 function nextStep(session, index, lead) {
   const o = session.order;
@@ -304,7 +305,7 @@ function nextStep(session, index, lead) {
 
   if (missing.length) {
     return {
-      text: `${lead}\n${T.ask[missing[0]]}`,
+      text: \`\${lead}\n\${T.ask[missing[0]]}\`,
       qr: ORDER_QR,
     };
   }
@@ -329,16 +330,16 @@ function nextStep(session, index, lead) {
   };
 }
 
-function addVariant(session, p, v) {
+function addVariant(session, p, v, qty = 1) {
   const o = session.order;
   const existing = o.items.find(
     (item) => UP(item.variantSku) === UP(v.variantSku)
   );
 
   if (existing) {
-    existing.qty = Math.min(existing.qty + 1, 10);
+    existing.qty += qty;
   } else {
-    o.items.push({ variantSku: v.variantSku, qty: 1 });
+    o.items.push({ variantSku: v.variantSku, qty });
   }
 
   session.lastSelectedProduct = {
@@ -346,7 +347,7 @@ function addVariant(session, p, v) {
     name: p.name || p.title || '',
   };
 
-  return `✅ ${p.name || p.title} (${labelOf(v)}) যোগ হয়েছে — ${cat.priceOf(p, v)}৳`;
+  return \`✅ \${p.name || p.title} (\${labelOf(v)}) × \${qty} যোগ হয়েছে — \${cat.priceOf(p, v) * qty}৳\`;
 }
 
 function variantPicker(p, variants) {
@@ -354,11 +355,13 @@ function variantPicker(p, variants) {
     variants.map((v) => String(v.color || '').trim()).filter(Boolean)
   )];
 
-  if (colors.length > 1) {
+  if (colors.length) {
     return {
-      text: `${p.name || p.title} (কোড: ${p.sku}) — কোন রঙটি নিতে চান?`,
+      text: \`\${p.name || p.title} (কোড: \${p.sku}) — কোন রঙটি নিতে চান?\`,
       qr: colors.slice(0, 13).map((color) => {
-        const first = variants.find((v) => String(v.color || '').trim() === color);
+        const first = variants.find(
+          (v) => String(v.color || '').trim() === color
+        );
         return {
           title: color.slice(0, 20),
           payload: 'COLOR:' + encodeURIComponent(first.variantSku),
@@ -368,12 +371,51 @@ function variantPicker(p, variants) {
   }
 
   return {
-    text: `${p.name || p.title} — কোন সাইজটি নিতে চান?`,
+    text: \`\${p.name || p.title} — কোন সাইজটি নিতে চান?\`,
     qr: variants.slice(0, 13).map((v) => ({
       title: String(v.size || labelOf(v)).slice(0, 20),
       payload: 'VAR:' + v.variantSku,
     })),
   };
+}
+
+function quantityPicker(p, v) {
+  const stock = Math.max(0, Math.floor(Number(v.stock) || 0));
+  const max = Math.min(stock, 10);
+
+  return {
+    text: \`\${p.name || p.title} (\${labelOf(v)}) — কতটি নিতে চান? স্টকে আছে \${stock}টি।\`,
+    qr: Array.from({ length: max }, (_, i) => {
+      const qty = i + 1;
+      return {
+        title: \`\${qty}টি\`,
+        payload: \`QTY:\${encodeURIComponent(v.variantSku)}:\${qty}\`,
+      };
+    }),
+  };
+}
+
+async function refreshProduct(product) {
+  if (!product) return null;
+
+  const id = product.id || product.productId;
+  if (!id) {
+    console.error('[bot] Cannot refresh product stock: product ID missing');
+    return null;
+  }
+
+  try {
+    const snap = await db
+      .collection(process.env.PRODUCTS_COLLECTION || 'products')
+      .doc(String(id))
+      .get();
+
+    if (!snap.exists) return null;
+    return { id: snap.id, ...snap.data() };
+  } catch (err) {
+    console.error('[bot] Product stock refresh failed:', err.message);
+    return null;
+  }
 }
 
 function deliveryZone(text = '') {
@@ -399,7 +441,7 @@ function deliveryAnswer(zone) {
   const area = zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
 
   return {
-    text: `${area} ডেলিভারি চার্জ ${amount} টাকা। 😊 আর কিছু জানতে চান?`,
+    text: \`\${area} ডেলিভারি চার্জ \${amount} টাকা। 😊 আর কিছু জানতে চান?\`,
     qr: MAIN_QR,
   };
 }
@@ -429,10 +471,10 @@ async function askGemini({ session, products, index, text, images }) {
   // Conversation transcript is intentionally not stored or sent to Gemini.
 
   const prompt =
-    `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
-    `ORDER_STATE: ${JSON.stringify(state)}\n` +
-    `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
-    `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
+    \`CATALOG:\n\${JSON.stringify(cat.compact(products))}\n\n\` +
+    \`ORDER_STATE: \${JSON.stringify(state)}\n\` +
+    \`MISSING: \${JSON.stringify(missingOf(o))}\n\n\` +
+    \`CUSTOMER: \${text || '(ছবি পাঠিয়েছে)'}\`;
 
   const parts = [
     { text: prompt },
@@ -567,7 +609,7 @@ async function confirmOrder({
       fb.sendMessage(
         cfg.accessToken,
         process.env.ADMIN_PSID,
-        `🛒 নতুন অর্ডার ${orderId}\n${o.name} - ${o.phone}\nমোট ${priced.total}৳`
+        \`🛒 নতুন অর্ডার \${orderId}\n\${o.name} - \${o.phone}\nমোট \${priced.total}৳\`
       ).catch(() => {});
     }
   }
@@ -579,10 +621,10 @@ async function confirmOrder({
 
   return {
     text:
-      `✅ আপনার অর্ডার কনফার্ম হয়েছে!\n` +
-      `অর্ডার আইডি: ${orderId}\n` +
-      `মোট: ${priced.total}৳\n` +
-      `আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚` +
+      \`✅ আপনার অর্ডার কনফার্ম হয়েছে!\n\` +
+      \`অর্ডার আইডি: \${orderId}\n\` +
+      \`মোট: \${priced.total}৳\n\` +
+      \`আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚\` +
       (dry ? '\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
 
     qr: [],
@@ -671,7 +713,7 @@ async function decide({
         : allowed.find((collection) => collection.id === id)?.name || id;
 
     return {
-      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
+      text: \`\${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?\`,
       qr: qrMain,
     };
   }
@@ -737,50 +779,24 @@ async function decide({
 
   if (payload.startsWith('ORDER:')) {
     const sku = payload.slice(6);
-
-    const p =
+    const cached =
       products.find((product) => String(product.sku) === sku) ||
       peekProducts().find((product) => String(product.sku) === sku);
+    const p = await refreshProduct(cached);
 
-    if (!p) {
-      return {
-        text: T.noStock,
-        qr: NO_STOCK_QR,
-      };
-    }
+    if (!p) return { text: T.noStock, qr: NO_STOCK_QR };
 
     const variants = (p.variants || []).filter(
-      (variant) => (variant.stock ?? 0) > 0
+      (variant) => Number(variant.stock) > 0
     );
 
-    if (!variants.length) {
-      return {
-        text: T.noStock,
-        qr: NO_STOCK_QR,
-      };
-    }
-
-    if (variants.length === 1) {
-      for (const variant of variants) {
-        index.set(UP(variant.variantSku), {
-          p,
-          v: variant,
-        });
-      }
-
-      return nextStep(
-        session,
-        index,
-        addVariant(session, p, variants[0])
-      );
-    }
+    if (!variants.length) return { text: T.noStock, qr: NO_STOCK_QR };
 
     return variantPicker(p, variants);
   }
 
   if (payload.startsWith('COLOR:')) {
     let variantSku = '';
-
     try {
       variantSku = decodeURIComponent(payload.slice(6));
     } catch (_) {
@@ -791,36 +807,46 @@ async function decide({
       index.get(UP(variantSku)) ||
       buildIndex(peekProducts()).get(UP(variantSku));
 
-    if (!selected) {
+    if (!selected) return { text: T.noStock, qr: NO_STOCK_QR };
+
+    const freshProduct = await refreshProduct(selected.p);
+    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+
+    const freshColorVariant = (freshProduct.variants || []).find(
+      (variant) => UP(variant.variantSku) === UP(variantSku)
+    );
+
+    const available = (freshProduct.variants || []).filter(
+      (variant) => Number(variant.stock) > 0
+    );
+
+    if (!freshColorVariant) {
       return {
-        text: T.noStock,
-        qr: NO_STOCK_QR,
+        text: 'দুঃখিত! এই রঙটি আর পাওয়া যাচ্ছে না। অন্য রঙ বেছে নিন।',
+        qr: variantPicker(freshProduct, available).qr,
       };
     }
 
-    const sameColor = (selected.p.variants || []).filter(
+    const selectedColor = String(freshColorVariant.color || '').trim();
+    const sameColor = (freshProduct.variants || []).filter(
       (variant) =>
-        (variant.stock ?? 0) > 0 &&
-        String(variant.color || '').trim() ===
-          String(selected.v.color || '').trim()
+        Number(variant.stock) > 0 &&
+        String(variant.color || '').trim() === selectedColor
     );
 
-    if (sameColor.length === 1) {
-      index.set(UP(sameColor[0].variantSku), {
-        p: selected.p,
-        v: sameColor[0],
-      });
+    if (!sameColor.length) {
+      return {
+        text: 'দুঃখিত! এই রঙের কোনো সাইজ এখন স্টকে নেই। অন্য রঙ বেছে নিন।',
+        qr: variantPicker(freshProduct, available).qr,
+      };
+    }
 
-      return nextStep(
-        session,
-        index,
-        addVariant(session, selected.p, sameColor[0])
-      );
+    for (const variant of sameColor) {
+      index.set(UP(variant.variantSku), { p: freshProduct, v: variant });
     }
 
     return {
-      text: `${selected.p.name || selected.p.title} — ${selected.v.color} রঙের কোন সাইজটি নিতে চান?`,
-
+      text: \`\${freshProduct.name || freshProduct.title} — \${selectedColor} রঙের কোন সাইজটি নিতে চান?\`,
       qr: sameColor.slice(0, 13).map((variant) => ({
         title: String(variant.size || labelOf(variant)).slice(0, 20),
         payload: 'VAR:' + variant.variantSku,
@@ -830,24 +856,100 @@ async function decide({
 
   if (payload.startsWith('VAR:')) {
     const sku = payload.slice(4);
+    const hit =
+      index.get(UP(sku)) ||
+      buildIndex(peekProducts()).get(UP(sku));
+
+    if (!hit) return { text: T.noStock, qr: NO_STOCK_QR };
+
+    const freshProduct = await refreshProduct(hit.p);
+    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+
+    const freshVariant = (freshProduct.variants || []).find(
+      (variant) => UP(variant.variantSku) === UP(sku)
+    );
+
+    if (!freshVariant || Number(freshVariant.stock) <= 0) {
+      const available = (freshProduct.variants || []).filter(
+        (variant) => Number(variant.stock) > 0
+      );
+      return {
+        text: 'দুঃখিত! এই সাইজটি এখন স্টকে নেই। অন্য সাইজ বা রঙ বেছে নিন।',
+        qr: variantPicker(freshProduct, available).qr,
+      };
+    }
+
+    index.set(UP(freshVariant.variantSku), {
+      p: freshProduct,
+      v: freshVariant,
+    });
+
+    return quantityPicker(freshProduct, freshVariant);
+  }
+
+  if (payload.startsWith('QTY:')) {
+    const raw = payload.slice(4);
+    const separator = raw.lastIndexOf(':');
+    const encodedSku = separator >= 0 ? raw.slice(0, separator) : '';
+    const qty = separator >= 0 ? Number(raw.slice(separator + 1)) : 0;
+    let sku = '';
+
+    try {
+      sku = decodeURIComponent(encodedSku);
+    } catch (_) {
+      sku = encodedSku;
+    }
 
     const hit =
       index.get(UP(sku)) ||
       buildIndex(peekProducts()).get(UP(sku));
 
-    if (!hit) {
+    if (!hit || !Number.isInteger(qty) || qty < 1 || qty > 10) {
       return {
-        text: T.noStock,
+        text: 'পরিমাণটি বুঝতে পারিনি। আবার সাইজ নির্বাচন করুন।',
+        qr: hit ? quantityPicker(hit.p, hit.v).qr : NO_STOCK_QR,
+      };
+    }
+
+    const freshProduct = await refreshProduct(hit.p);
+    if (!freshProduct) return { text: T.noStock, qr: NO_STOCK_QR };
+
+    const freshVariant = (freshProduct.variants || []).find(
+      (variant) => UP(variant.variantSku) === UP(sku)
+    );
+
+    if (!freshVariant) {
+      return {
+        text: 'দুঃখিত! এই ভ্যারিয়েন্টটি আর পাওয়া যাচ্ছে না।',
         qr: NO_STOCK_QR,
       };
     }
 
-    index.set(UP(hit.v.variantSku), hit);
+    const existing = o.items.find(
+      (item) => UP(item.variantSku) === UP(sku)
+    );
+    const alreadyInOrder = existing ? Number(existing.qty) || 0 : 0;
+    const remaining = Number(freshVariant.stock) - alreadyInOrder;
+
+    if (remaining < qty) {
+      return {
+        text: \`দুঃখিত! এই সাইজে আর \${Math.max(0, remaining)}টি স্টকে আছে। পরিমাণ আবার বেছে নিন।\`,
+        qr: quantityPicker(freshProduct, {
+          ...freshVariant,
+          stock: Math.max(0, remaining),
+        }).qr,
+      };
+    }
+
+    index.set(UP(freshVariant.variantSku), {
+      p: freshProduct,
+      v: freshVariant,
+    });
 
     return nextStep(
       session,
       index,
-      addVariant(session, hit.p, hit.v)
+      addVariant(session, freshProduct, freshVariant, qty)
     );
   }
 
@@ -898,28 +1000,15 @@ async function decide({
       };
     }
 
-    const selectedProduct =
+    const cachedProduct =
       products.find((p) => String(p.sku) === String(selected.sku)) ||
       peekProducts().find((p) => String(p.sku) === String(selected.sku));
-
+    const selectedProduct = await refreshProduct(cachedProduct);
     const available = (selectedProduct?.variants || []).filter(
-      (variant) => (variant.stock ?? 0) > 0
+      (variant) => Number(variant.stock) > 0
     );
 
-    if (selectedProduct && available.length === 1) {
-      index.set(UP(available[0].variantSku), {
-        p: selectedProduct,
-        v: available[0],
-      });
-
-      return nextStep(
-        session,
-        index,
-        addVariant(session, selectedProduct, available[0])
-      );
-    }
-
-    if (selectedProduct && available.length > 1) {
+    if (selectedProduct && available.length) {
       return variantPicker(selectedProduct, available);
     }
   }
@@ -1123,7 +1212,7 @@ async function deliver(cfg, psid, pageId, result, dry, out) {
   if (dry) return;
 
   const mark = () =>
-    recentBot.set(`${pageId}_${psid}`, Date.now());
+    recentBot.set(\`\${pageId}_\${psid}\`, Date.now());
 
   mark();
 
@@ -1338,7 +1427,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   if (
-    Date.now() - (recentBot.get(`${pageId}_${psid}`) || 0) <
+    Date.now() - (recentBot.get(\`\${pageId}_\${psid}\`) || 0) <
     6000
   ) {
     return;
