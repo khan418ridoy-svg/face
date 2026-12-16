@@ -3,13 +3,12 @@
 
 const crypto = require('crypto');
 const router = require('express').Router();
-const { Timestamp } = require('firebase-admin/firestore');
-
 const db = require('../../config/firebase');
 const verifySignature = require('../../middleware/verifySignature');
 
 const {
   enqueueEvent,
+  listReadyEventIds,
   claimEvent,
   renewLease,
   completeEvent,
@@ -38,14 +37,11 @@ const { getMapping } = require('../../services/facebookPostMap.service');
 
 const GRAPH_VERSION = process.env.GRAPH_VERSION || 'v21.0';
 const GRAPH_URL = `https://graph.facebook.com/${GRAPH_VERSION}`;
-
 const COMMENT_COLLECTION = 'facebookCommentEvents';
-const QUEUE_COLLECTION = 'webhookEventQueue';
 
 const WORKER_INTERVAL_MS = 2000;
 const WORKER_BATCH_SIZE = 20;
 const HEARTBEAT_INTERVAL_MS = 45000;
-
 const PUBLIC_REPLY_TEXT =
   process.env.FACEBOOK_PUBLIC_COMMENT_REPLY ||
   'স্যার, বিস্তারিত জানতে ইনবক্স দেখুন। ❤️';
@@ -812,45 +808,17 @@ async function processClaimedEvent(job) {
 // WORKER: FETCH READY QUEUE EVENTS
 // --------------------------------------------------
 
-async function getReadyQueueDocuments() {
-  const collection = db.collection(QUEUE_COLLECTION);
-  const now = Timestamp.now();
+// --------------------------------------------------
+// WORKER: FETCH READY IN-MEMORY QUEUE EVENTS
+// --------------------------------------------------
 
-  const [queuedSnapshot, retrySnapshot, expiredSnapshot] =
-    await Promise.all([
-      collection
-        .where('status', '==', 'queued')
-        .limit(WORKER_BATCH_SIZE)
-        .get(),
-
-      collection
-        .where('status', '==', 'retry')
-        .where('nextAttemptAt', '<=', now)
-        .limit(WORKER_BATCH_SIZE)
-        .get(),
-
-      collection
-        .where('status', '==', 'processing')
-        .where('leaseUntil', '<=', now)
-        .limit(WORKER_BATCH_SIZE)
-        .get(),
-    ]);
-
-  const documents = new Map();
-
-  for (const snapshot of [
-    queuedSnapshot,
-    retrySnapshot,
-    expiredSnapshot,
-  ]) {
-    for (const document of snapshot.docs) {
-      documents.set(document.id, document);
-    }
-  }
-
-  return Array.from(documents.values())
-    .slice(0, WORKER_BATCH_SIZE);
+function getReadyQueueEventIds() {
+  return listReadyEventIds(WORKER_BATCH_SIZE);
 }
+
+// --------------------------------------------------
+// WORKER: RUN BATCH
+// --------------------------------------------------
 
 // --------------------------------------------------
 // WORKER: RUN BATCH
@@ -862,15 +830,15 @@ async function runWorkerBatch() {
   workerRunning = true;
 
   try {
-    const documents = await getReadyQueueDocuments();
+    const queueIds = getReadyQueueEventIds();
 
-    for (const document of documents) {
+    for (const queueId of queueIds) {
       if (workerStopped) break;
 
       let job;
 
       try {
-        job = await claimEvent(document.id);
+        job = await claimEvent(queueId);
       } catch (error) {
         console.error(
           '[WEBHOOK WORKER] Claim failed:',
@@ -1087,6 +1055,6 @@ router.post('/', verifySignature, async (req, res) => {
 
 scheduleWorker();
 
-console.log('[FACEBOOK WEBHOOK] Durable queue worker started.');
+console.log('[FACEBOOK WEBHOOK] In-memory queue worker started.');
 
 module.exports = router;
