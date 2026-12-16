@@ -73,7 +73,6 @@ const T = {
 };
 
 // Main Quick Replies
-// সেরা প্রোডাক্ট অপশন সরানো হয়েছে।
 const MAIN_QR = [
   { title: 'দাম', payload: 'Q_PRICE' },
   { title: 'অর্ডার করব', payload: 'Q_ORDER' },
@@ -82,7 +81,6 @@ const MAIN_QR = [
 ];
 
 // No Stock Quick Replies
-// বাজেট ও নতুন কালেকশন অপশন সরানো হয়েছে।
 const NO_STOCK_QR = [
   { title: '👖 Pant দেখান', payload: 'Q_PANT' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
@@ -98,6 +96,11 @@ const QR_TEXT = {
 const ORDER_QR = [
   { title: 'অর্ডার বাতিল', payload: 'ORDER_CANCEL' },
   { title: '👨‍💼 প্রতিনিধির সাথে কথা', payload: 'Q_HUMAN' },
+];
+
+const DELIVERY_QR = [
+  { title: 'ঢাকার ভেতরে', payload: 'DELIVERY:inside' },
+  { title: 'ঢাকার বাইরে', payload: 'DELIVERY:outside' },
 ];
 
 const CONFIRM_QR = [
@@ -149,6 +152,8 @@ Rules:
 - variantSku shudhu CATALOG-er "vs" theke.
 - zone: ঢাকার ভেতরে হলে "inside", বাইরে হলে "outside"।
 - Customer manush-er sathe kotha bolte chaile intent "handover".
+- Delivery charge: ঢাকার ভেতরে \${DELIVERY.inside} টাকা, ঢাকার বাইরে \${DELIVERY.outside} টাকা। এই প্রশ্নে সরাসরি উত্তর দেবে, কখনো handover intent দেবে না।
+- Customer আগে দেখানো একটিমাত্র product-এর পর order korte chai বললে সেই product-টাই বুঝবে; আবার product-এর নাম জিজ্ঞেস করবে না।
 - extract/search-er field-e shudhu customer ja bolechhe tai; na bolle khali/null.
 `;
 
@@ -221,7 +226,7 @@ function priceOrder(o, index) {
     const hit = index.get(UP(item.variantSku));
 
     if (!hit) {
-      problems.push(`${item.variantSku} পাওয়া যায়নি`);
+      problems.push(\`\${item.variantSku} পাওয়া যায়নি\`);
       continue;
     }
 
@@ -230,7 +235,7 @@ function priceOrder(o, index) {
 
     if ((v.stock ?? 0) < item.qty) {
       problems.push(
-        `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${v.stock ?? 0}টি`
+        \`\${p.name || p.title} (\${labelOf(v)}) স্টকে আছে \${v.stock ?? 0}টি\`
       );
     }
 
@@ -264,37 +269,37 @@ function priceOrder(o, index) {
 function summaryText(o, priced) {
   const lines = priced.lines.map(
     (line, i) =>
-      `${i + 1}) ${line.name}${
+      \`\${i + 1}) \${line.name}\${
         line.color || line.size
-          ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
+          ? \` (\${[line.color, line.size].filter(Boolean).join('/')})\`
           : ''
-      } x${line.qty} = ${line.lineTotal}৳`
+      } x\${line.qty} = \${line.lineTotal}৳\`
   );
 
   return [
     '🧾 আপনার অর্ডার:',
     ...lines,
     '',
-    `সাবটোটাল: ${priced.subtotal}৳`,
-    `ডেলিভারি চার্জ: ${priced.delivery}৳`,
-    `মোট: ${priced.total}৳`,
+    \`সাবটোটাল: \${priced.subtotal}৳\`,
+    \`ডেলিভারি চার্জ: \${priced.delivery}৳\`,
+    \`মোট: \${priced.total}৳\`,
     '',
-    `নাম: ${o.name}`,
-    `ফোন: ${o.phone}`,
-    `ঠিকানা: ${o.address}`,
+    \`নাম: \${o.name}\`,
+    \`ফোন: \${o.phone}\`,
+    \`ঠিকানা: \${o.address}\`,
     '',
     'সব ঠিক থাকলে কনফার্ম করুন 👇',
-  ].join('\n');
+  ].join('\\n');
 }
 
 const makeOrderId = () =>
-  `NF${new Date()
+  \`NF\${new Date()
     .toISOString()
     .slice(2, 10)
-    .replace(/-/g, '')}-${Math.random()
+    .replace(/-/g, '')}-\${Math.random()
     .toString(36)
     .slice(2, 6)
-    .toUpperCase()}`;
+    .toUpperCase()}\`;
 
 function nextStep(session, index, lead) {
   const o = session.order;
@@ -302,7 +307,7 @@ function nextStep(session, index, lead) {
 
   if (missing.length) {
     return {
-      text: `${lead}\n${T.ask[missing[0]]}`,
+      text: \`\${lead}\\n\${T.ask[missing[0]]}\`,
       qr: ORDER_QR,
     };
   }
@@ -329,7 +334,6 @@ function nextStep(session, index, lead) {
 
 function addVariant(session, p, v) {
   const o = session.order;
-
   const existing = o.items.find(
     (item) => UP(item.variantSku) === UP(v.variantSku)
   );
@@ -337,13 +341,70 @@ function addVariant(session, p, v) {
   if (existing) {
     existing.qty = Math.min(existing.qty + 1, 10);
   } else {
-    o.items.push({
-      variantSku: v.variantSku,
-      qty: 1,
-    });
+    o.items.push({ variantSku: v.variantSku, qty: 1 });
   }
 
-  return `✅ ${p.name || p.title} (${labelOf(v)}) যোগ হয়েছে — ${cat.priceOf(p, v)}৳`;
+  session.lastSelectedProduct = {
+    sku: p.sku || '',
+    name: p.name || p.title || '',
+  };
+
+  return \`✅ \${p.name || p.title} (\${labelOf(v)}) যোগ হয়েছে — \${cat.priceOf(p, v)}৳\`;
+}
+
+function variantPicker(p, variants) {
+  const colors = [...new Set(
+    variants.map((v) => String(v.color || '').trim()).filter(Boolean)
+  )];
+
+  if (colors.length > 1) {
+    return {
+      text: \`\${p.name || p.title} (কোড: \${p.sku}) — কোন রঙটি নিতে চান?\`,
+      qr: colors.slice(0, 13).map((color) => {
+        const first = variants.find((v) => String(v.color || '').trim() === color);
+        return {
+          title: color.slice(0, 20),
+          payload: 'COLOR:' + encodeURIComponent(first.variantSku),
+        };
+      }),
+    };
+  }
+
+  return {
+    text: \`\${p.name || p.title} — কোন সাইজটি নিতে চান?\`,
+    qr: variants.slice(0, 13).map((v) => ({
+      title: String(v.size || labelOf(v)).slice(0, 20),
+      payload: 'VAR:' + v.variantSku,
+    })),
+  };
+}
+
+function deliveryZone(text = '') {
+  const value = String(text).toLowerCase();
+
+  if (/(ঢাকার\s*(ভেতরে|ভিতরে)|ঢাকা\s*সিটির?\s*ভেতরে|inside\s*dhaka|dhaka\s*(city|inside))/i.test(value)) {
+    return 'inside';
+  }
+
+  if (/(ঢাকার\s*বাইরে|ঢাকা\s*র? বাইরে|outside\s*dhaka|outside\s*of\s*dhaka)/i.test(value)) {
+    return 'outside';
+  }
+
+  return '';
+}
+
+function isDeliveryQuestion(text = '') {
+  return /(ডেলিভারি|delivery|shipping)\s*(চার্জ|খরচ|ফি|charge|cost|fee)?|(চার্জ|খরচ)\s*(কত|কতো|কী)/i.test(String(text));
+}
+
+function deliveryAnswer(zone) {
+  const amount = zone === 'inside' ? DELIVERY.inside : DELIVERY.outside;
+  const area = zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
+
+  return {
+    text: \`\${area} ডেলিভারি চার্জ \${amount} টাকা। 😊 আর কিছু জানতে চান?\`,
+    qr: MAIN_QR,
+  };
 }
 
 async function askGemini({ session, products, index, text, images }) {
@@ -372,16 +433,16 @@ async function askGemini({ session, products, index, text, images }) {
     .slice(-8)
     .map(
       (h) =>
-        `${h.role === 'user' ? 'Customer' : 'Bot'}: ${h.text}`
+        \`\${h.role === 'user' ? 'Customer' : 'Bot'}: \${h.text}\`
     )
-    .join('\n');
+    .join('\\n');
 
   const prompt =
-    `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
-    `ORDER_STATE: ${JSON.stringify(state)}\n` +
-    `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
-    `RECENT CHAT:\n${chat}\n\n` +
-    `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
+    \`CATALOG:\\n\${JSON.stringify(cat.compact(products))}\\n\\n\` +
+    \`ORDER_STATE: \${JSON.stringify(state)}\\n\` +
+    \`MISSING: \${JSON.stringify(missingOf(o))}\\n\\n\` +
+    \`RECENT CHAT:\\n\${chat}\\n\\n\` +
+    \`CUSTOMER: \${text || '(ছবি পাঠিয়েছে)'}\`;
 
   const parts = [
     { text: prompt },
@@ -516,7 +577,7 @@ async function confirmOrder({
       fb.sendMessage(
         cfg.accessToken,
         process.env.ADMIN_PSID,
-        `🛒 নতুন অর্ডার ${orderId}\n${o.name} - ${o.phone}\nমোট ${priced.total}৳`
+        \`🛒 নতুন অর্ডার \${orderId}\\n\${o.name} - \${o.phone}\\nমোট \${priced.total}৳\`
       ).catch(() => {});
     }
   }
@@ -528,11 +589,11 @@ async function confirmOrder({
 
   return {
     text:
-      `✅ আপনার অর্ডার কনফার্ম হয়েছে!\n` +
-      `অর্ডার আইডি: ${orderId}\n` +
-      `মোট: ${priced.total}৳\n` +
-      `আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚` +
-      (dry ? '\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
+      \`✅ আপনার অর্ডার কনফার্ম হয়েছে!\\n\` +
+      \`অর্ডার আইডি: \${orderId}\\n\` +
+      \`মোট: \${priced.total}৳\\n\` +
+      \`আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚\` +
+      (dry ? '\\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
 
     qr: [],
     orderId,
@@ -621,8 +682,26 @@ async function decide({
         : allowed.find((collection) => collection.id === id)?.name || id;
 
     return {
-      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
+      text: \`\${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?\`,
       qr: qrMain,
+    };
+  }
+
+  // Delivery-charge replies must work even if the product cache is empty.
+  if (QR_TEXT[payload]) text = QR_TEXT[payload];
+
+  if (payload === 'DELIVERY:inside' || payload === 'DELIVERY:outside') {
+    return deliveryAnswer(payload.endsWith('inside') ? 'inside' : 'outside');
+  }
+
+  if (isDeliveryQuestion(text)) {
+    const zone = deliveryZone(text);
+
+    if (zone) return deliveryAnswer(zone);
+
+    return {
+      text: 'আপনি কি ঢাকার ভেতরে, নাকি ঢাকার বাইরে ডেলিভারি নিতে চান?',
+      qr: DELIVERY_QR,
     };
   }
 
@@ -708,12 +787,54 @@ async function decide({
       );
     }
 
-    return {
-      text:
-        `${p.name || p.title} (কোড: ${p.sku}) — কোন কালার/সাইজ নিবেন?`,
+    return variantPicker(p, variants);
+  }
 
-      qr: variants.slice(0, 13).map((variant) => ({
-        title: labelOf(variant),
+  if (payload.startsWith('COLOR:')) {
+    let variantSku = '';
+
+    try {
+      variantSku = decodeURIComponent(payload.slice(6));
+    } catch (_) {
+      variantSku = payload.slice(6);
+    }
+
+    const selected =
+      index.get(UP(variantSku)) ||
+      buildIndex(peekProducts()).get(UP(variantSku));
+
+    if (!selected) {
+      return {
+        text: T.noStock,
+        qr: NO_STOCK_QR,
+      };
+    }
+
+    const sameColor = (selected.p.variants || []).filter(
+      (variant) =>
+        (variant.stock ?? 0) > 0 &&
+        String(variant.color || '').trim() ===
+          String(selected.v.color || '').trim()
+    );
+
+    if (sameColor.length === 1) {
+      index.set(UP(sameColor[0].variantSku), {
+        p: selected.p,
+        v: sameColor[0],
+      });
+
+      return nextStep(
+        session,
+        index,
+        addVariant(session, selected.p, sameColor[0])
+      );
+    }
+
+    return {
+      text: \`\${selected.p.name || selected.p.title} — \${selected.v.color} রঙের কোন সাইজটি নিতে চান?\`,
+
+      qr: sameColor.slice(0, 13).map((variant) => ({
+        title: String(variant.size || labelOf(variant)).slice(0, 20),
         payload: 'VAR:' + variant.variantSku,
       })),
     };
@@ -757,8 +878,63 @@ async function decide({
     });
   }
 
-  if (QR_TEXT[payload]) {
-    text = QR_TEXT[payload];
+  // Continue ordering from the most recently displayed product cards.
+  const orderRequest =
+    /(অর্ডার\s*(করতে|করব|দিতে)|নিতে\s*চাই|কিনতে\s*চাই|order\s*(korte|korbo|dibo)|buy\s*it)/i.test(
+      String(text)
+    );
+
+  if (
+    orderRequest &&
+    !o.items.length &&
+    Array.isArray(session.lastShownProducts) &&
+    session.lastShownProducts.length
+  ) {
+    const shown = session.lastShownProducts;
+    const lower = String(text).toLowerCase();
+
+    const selected =
+      shown.find(
+        (item) =>
+          (item.sku && lower.includes(String(item.sku).toLowerCase())) ||
+          (item.name && lower.includes(String(item.name).toLowerCase()))
+      ) || (shown.length === 1 ? shown[0] : null);
+
+    if (!selected) {
+      return {
+        text: 'স্যার, আপনি কোন পণ্যটি নিতে চাচ্ছেন?',
+
+        qr: shown.slice(0, 13).map((item) => ({
+          title: String(item.name || item.sku).slice(0, 20),
+          payload: 'ORDER:' + item.sku,
+        })),
+      };
+    }
+
+    const selectedProduct =
+      products.find((p) => String(p.sku) === String(selected.sku)) ||
+      peekProducts().find((p) => String(p.sku) === String(selected.sku));
+
+    const available = (selectedProduct?.variants || []).filter(
+      (variant) => (variant.stock ?? 0) > 0
+    );
+
+    if (selectedProduct && available.length === 1) {
+      index.set(UP(available[0].variantSku), {
+        p: selectedProduct,
+        v: available[0],
+      });
+
+      return nextStep(
+        session,
+        index,
+        addVariant(session, selectedProduct, available[0])
+      );
+    }
+
+    if (selectedProduct && available.length > 1) {
+      return variantPicker(selectedProduct, available);
+    }
   }
 
   if (!text && !images.length) {
@@ -831,15 +1007,22 @@ async function decide({
   const reply = String(ai.reply || '').trim().slice(0, 900);
 
   if (ai.intent === 'handover') {
-    session.handover = {
-      on: true,
-      at: Date.now(),
-    };
+    const explicitHumanRequest =
+      /(মানুষের সাথে|প্রতিনিধি|এজেন্ট|কাস্টমার কেয়ার|human|agent|customer care|talk to (a )?person|speak to (a )?human)/i.test(
+        String(text)
+      );
 
-    return {
-      text: reply || T.handover,
-      qr: [],
-    };
+    if (explicitHumanRequest) {
+      session.handover = {
+        on: true,
+        at: Date.now(),
+      };
+
+      return {
+        text: reply || T.handover,
+        qr: [],
+      };
+    }
   }
 
   const sq = ai.search || {};
@@ -888,6 +1071,13 @@ async function decide({
     }
 
     tr.end('search');
+
+    session.lastShownProducts = found
+      .map((p) => ({
+        sku: String(p.sku || ''),
+        name: String(p.name || p.title || ''),
+      }))
+      .filter((p) => p.sku);
 
     return {
       text: lead,
@@ -946,7 +1136,7 @@ async function deliver(cfg, psid, pageId, result, dry, out) {
   if (dry) return;
 
   const mark = () =>
-    recentBot.set(`${pageId}_${psid}`, Date.now());
+    recentBot.set(\`\${pageId}_\${psid}\`, Date.now());
 
   mark();
 
@@ -1173,7 +1363,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   if (
-    Date.now() - (recentBot.get(`${pageId}_${psid}`) || 0) <
+    Date.now() - (recentBot.get(\`\${pageId}_\${psid}\`) || 0) <
     6000
   ) {
     return;
