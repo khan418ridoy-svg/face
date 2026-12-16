@@ -1,0 +1,848 @@
+
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemini Management | Nishat Bot</title>
+
+<style>
+:root {
+  --bg: #f4f5f9;
+  --card: #fff;
+  --tx: #1b1f2a;
+  --mut: #6b7280;
+  --bd: #e4e6ee;
+  --pri: #6d28d9;
+  --ok: #16a34a;
+  --err: #dc2626;
+  --warn: #d97706;
+}
+
+@media(prefers-color-scheme:dark) {
+  :root {
+    --bg: #0f1117;
+    --card: #181b24;
+    --tx: #e8eaf0;
+    --mut: #9aa1b2;
+    --bd: #2a2f3d;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font: 15px/1.5 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--tx);
+}
+
+header {
+  padding: 16px 20px;
+  background: linear-gradient(90deg,#6d28d9,#9333ea);
+  color: white;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+header h1 { margin: 0; font-size: 20px; }
+
+header button {
+  background: white;
+  color: var(--pri);
+}
+
+main {
+  max-width: 1100px;
+  margin: auto;
+  padding: 16px;
+  display: grid;
+  gap: 14px;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid var(--bd);
+  border-radius: 14px;
+  padding: 16px;
+}
+
+h2 {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+
+button, input, textarea {
+  font: inherit;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--bd);
+}
+
+button {
+  background: var(--pri);
+  color: white;
+  border: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: wait;
+}
+
+button.ghost {
+  background: transparent;
+  border: 1px solid var(--pri);
+  color: var(--pri);
+}
+
+input, textarea {
+  width: 100%;
+  background: var(--card);
+  color: var(--tx);
+}
+
+textarea {
+  min-height: 110px;
+  resize: vertical;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(190px,1fr));
+  gap: 10px;
+}
+
+.stat {
+  padding: 14px;
+  border: 1px solid var(--bd);
+  border-radius: 12px;
+}
+
+.stat span {
+  display: block;
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.stat b {
+  display: block;
+  font-size: 23px;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.mut {
+  color: var(--mut);
+  font-size: 13px;
+}
+
+.success { color: var(--ok); }
+.error { color: var(--err); }
+.warning { color: var(--warn); }
+
+.badge {
+  display: inline-block;
+  border: 1px solid var(--bd);
+  border-radius: 30px;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
+.badge.ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+
+.badge.bad {
+  color: var(--err);
+  border-color: var(--err);
+}
+
+.model-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+
+.model {
+  border: 1px solid var(--bd);
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.result {
+  background: var(--bg);
+  border: 1px solid var(--bd);
+  border-radius: 10px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 45px;
+  font-size: 13px;
+}
+
+.login {
+  max-width: 380px;
+  margin: 12vh auto;
+  display: grid;
+  gap: 10px;
+}
+
+[hidden] { display: none !important; }
+
+@media(max-width:600px) {
+  main { padding: 9px; }
+  .card { padding: 13px; }
+  header { padding: 12px; }
+}
+</style>
+</head>
+
+<body>
+
+<div id="login" class="card login" hidden>
+  <h2>🔐 Admin Login</h2>
+
+  <input
+    id="email"
+    type="email"
+    placeholder="Admin Email"
+    autocomplete="username"
+  >
+
+  <input
+    id="password"
+    type="password"
+    placeholder="Password"
+    autocomplete="current-password"
+  >
+
+  <button id="loginBtn">লগইন</button>
+
+  <p id="loginMsg" class="mut error"></p>
+</div>
+
+<div id="app" hidden>
+
+<header>
+  <h1>🧠 Gemini Management</h1>
+
+  <div class="row">
+    <span id="who"></span>
+    <button id="logoutBtn">Logout</button>
+  </div>
+</header>
+
+<main>
+
+  <!-- STATUS -->
+
+  <section class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2>Gemini API Status</h2>
+      <button id="refreshBtn" class="ghost">Refresh Status</button>
+    </div>
+
+    <div class="grid">
+
+      <div class="stat">
+        <span>Configuration</span>
+        <b id="configured">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Total API Keys</span>
+        <b id="totalKeys">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Preferred Models</span>
+        <b id="preferredCount">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Discovered Models</span>
+        <b id="discoveredCount">—</b>
+      </div>
+
+    </div>
+
+    <p id="statusMsg" class="mut">Status লোড হচ্ছে...</p>
+  </section>
+
+  <!-- MODEL LIST -->
+
+  <section class="card">
+    <h2>Preferred Models</h2>
+    <div id="preferredModels" class="model-list">
+      <span class="mut">লোড হচ্ছে...</span>
+    </div>
+
+    <h2 style="margin-top:20px">Discovered Models</h2>
+    <div id="discoveredModels" class="model-list">
+      <span class="mut">লোড হচ্ছে...</span>
+    </div>
+  </section>
+
+  <!-- SETTINGS -->
+
+  <section class="card">
+    <h2>Gemini Settings</h2>
+
+    <div class="grid">
+      <div class="stat">
+        <span>Request Timeout</span>
+        <b id="timeout">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Model Cache TTL</span>
+        <b id="cacheTTL">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Maximum Attempts</span>
+        <b id="maxAttempts">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Maximum Output Tokens</span>
+        <b id="maxTokens">—</b>
+      </div>
+    </div>
+  </section>
+
+  <!-- KEY VALIDATION -->
+
+  <section class="card">
+    <h2>🔑 API Key Validation</h2>
+
+    <p class="mut">
+      Backend-এ সংরক্ষিত API Key পরীক্ষা হবে।
+      কোনো API Key বা Secret Browser-এ দেখানো হবে না।
+    </p>
+
+    <div class="row">
+      <button id="validateBtn">সব API Key পরীক্ষা করুন</button>
+      <span id="validateStatus" class="mut"></span>
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <div class="stat">
+        <span>Total Keys</span>
+        <b id="validationTotal">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Valid / Not Rejected</span>
+        <b id="validCount">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Invalid Keys</span>
+        <b id="invalidCount">—</b>
+      </div>
+    </div>
+
+    <p id="invalidNumbers" class="mut"></p>
+
+    <p class="mut">
+      নোট: Network, quota বা permission error হলে Key-কে নিশ্চিতভাবে
+      Invalid বলা যায় না। Backend-এর Validation Logic এ ধরনের Key-কে
+      Invalid হিসেবে গণনা করে না।
+    </p>
+  </section>
+
+  <!-- GEMINI TEST -->
+
+  <section class="card">
+    <h2>🚀 Gemini Model Test</h2>
+
+    <p class="mut">
+      নিজের Prompt লিখে Gemini API পরীক্ষা করুন।
+      সর্বোচ্চ 1000 Characters।
+    </p>
+
+    <textarea
+      id="prompt"
+      maxlength="1000"
+      placeholder="Write your Gemini test prompt..."
+    >Reply with a short JSON greeting.</textarea>
+
+    <div class="row" style="margin-top:10px">
+      <button id="testBtn">Run Gemini Test</button>
+      <button id="clearBtn" class="ghost">Clear Result</button>
+    </div>
+
+    <div id="testStatus" class="mut" style="margin-top:12px">
+      এখনো পরীক্ষা করা হয়নি।
+    </div>
+
+    <div class="grid" style="margin-top:12px">
+      <div class="stat">
+        <span>Used Model</span>
+        <b id="usedModel" style="font-size:15px">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Attempts</span>
+        <b id="attempts">—</b>
+      </div>
+
+      <div class="stat">
+        <span>Finish Reason</span>
+        <b id="finishReason">—</b>
+      </div>
+    </div>
+
+    <h2 style="margin-top:16px">Gemini Response</h2>
+    <div id="testResult" class="result">
+      এখানে Gemini Response দেখা যাবে।
+    </div>
+  </section>
+
+  <p class="mut">
+    Nishat Bot · Gemini Management Dashboard
+  </p>
+
+</main>
+</div>
+
+<script src="/config.js"></script>
+
+<script type="module">
+
+import {
+  initializeApp
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+
+import {
+  getAuth,
+  signInWithEmailAndPassword,
+  onAuthStateChanged,
+  signOut
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+
+
+const CFG = window.APP_CONFIG || {};
+
+const $ = (selector) =>
+  document.querySelector(selector);
+
+const auth = getAuth(
+  initializeApp(CFG.firebase)
+);
+
+
+// --------------------------------------------------
+// API HELPER
+// --------------------------------------------------
+
+async function api(path, body) {
+
+  if (!auth.currentUser) {
+    throw new Error('আগে Admin Login করুন।');
+  }
+
+  const token = await auth.currentUser.getIdToken();
+
+  const response = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json'
+    },
+
+    body: body
+      ? JSON.stringify(body)
+      : undefined
+  });
+
+  const result = await response.json().catch(() => ({}));
+
+  if (!response.ok || result.success === false) {
+    throw new Error(
+      result.error || 'API Request Failed: ' + response.status
+    );
+  }
+
+  return result;
+}
+
+
+// --------------------------------------------------
+// LOGIN
+// --------------------------------------------------
+
+$('#loginBtn').onclick = async () => {
+
+  $('#loginMsg').textContent = '';
+
+  try {
+
+    await signInWithEmailAndPassword(
+      auth,
+      $('#email').value.trim(),
+      $('#password').value
+    );
+
+  } catch (error) {
+
+    $('#loginMsg').textContent =
+      'লগইন হয়নি: ' + error.code;
+
+  }
+};
+
+
+$('#logoutBtn').onclick = () => signOut(auth);
+
+
+onAuthStateChanged(auth, async (user) => {
+
+  $('#login').hidden = !!user;
+  $('#app').hidden = !user;
+
+  if (user) {
+
+    $('#who').textContent = user.email;
+
+    await loadStatus();
+
+  }
+
+});
+
+
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
+
+function setText(selector, value) {
+  $(selector).textContent = value ?? '—';
+}
+
+function showModels(selector, models) {
+
+  const box = $(selector);
+
+  box.replaceChildren();
+
+  if (!Array.isArray(models) || !models.length) {
+
+    const empty = document.createElement('span');
+
+    empty.className = 'mut';
+    empty.textContent = 'কোনো Model পাওয়া যায়নি।';
+
+    box.append(empty);
+
+    return;
+  }
+
+  models.forEach((model) => {
+
+    const item = document.createElement('span');
+
+    item.className = 'model';
+    item.textContent = model;
+
+    box.append(item);
+
+  });
+
+}
+
+
+// --------------------------------------------------
+// GEMINI STATUS
+// --------------------------------------------------
+
+async function loadStatus() {
+
+  const msg = $('#statusMsg');
+
+  msg.textContent = 'Status লোড হচ্ছে...';
+  msg.className = 'mut';
+
+  try {
+
+    const result = await api('/api/gemini/status');
+
+    const g = result.gemini;
+
+    setText(
+      '#configured',
+      g.configured ? 'Configured' : 'Not Configured'
+    );
+
+    $('#configured').className =
+      g.configured ? 'success' : 'error';
+
+    setText('#totalKeys', g.totalKeys);
+
+    setText(
+      '#preferredCount',
+      g.preferredModels?.length || 0
+    );
+
+    setText(
+      '#discoveredCount',
+      g.discoveredModels?.length || 0
+    );
+
+    showModels(
+      '#preferredModels',
+      g.preferredModels
+    );
+
+    showModels(
+      '#discoveredModels',
+      g.discoveredModels
+    );
+
+    const settings = g.settings || {};
+
+    setText(
+      '#timeout',
+      settings.timeoutMs
+        ? settings.timeoutMs + ' ms'
+        : '—'
+    );
+
+    setText(
+      '#cacheTTL',
+      settings.modelCacheTTL
+        ? Math.round(settings.modelCacheTTL / 60000) + ' min'
+        : '—'
+    );
+
+    setText(
+      '#maxAttempts',
+      settings.maxAttempts
+    );
+
+    setText(
+      '#maxTokens',
+      settings.maxOutputTokens
+    );
+
+    const age = g.modelCacheAge == null
+      ? 'Not Loaded'
+      : Math.round(g.modelCacheAge / 1000) + ' sec ago';
+
+    msg.textContent =
+      'Status সফলভাবে লোড হয়েছে · Model Cache: ' + age;
+
+    msg.className = 'mut success';
+
+  } catch (error) {
+
+    msg.textContent = error.message;
+    msg.className = 'error';
+
+  }
+
+}
+
+
+$('#refreshBtn').onclick = async () => {
+
+  $('#refreshBtn').disabled = true;
+
+  await loadStatus();
+
+  $('#refreshBtn').disabled = false;
+
+};
+
+
+// --------------------------------------------------
+// API KEY VALIDATION
+// --------------------------------------------------
+
+$('#validateBtn').onclick = async () => {
+
+  const btn = $('#validateBtn');
+  const status = $('#validateStatus');
+
+  btn.disabled = true;
+
+  status.textContent = 'API Keys পরীক্ষা হচ্ছে...';
+  status.className = 'mut';
+
+  setText('#validationTotal', '...');
+  setText('#validCount', '...');
+  setText('#invalidCount', '...');
+
+  setText('#invalidNumbers', '');
+
+  try {
+
+    const result = await api('/api/gemini/validate', {});
+
+    const v = result.validation;
+
+    setText('#validationTotal', v.totalKeys);
+    setText('#validCount', v.validCount);
+    setText('#invalidCount', v.invalidCount);
+
+    if (v.invalidKeyNumbers?.length) {
+
+      setText(
+        '#invalidNumbers',
+        'Invalid Key Number: ' +
+        v.invalidKeyNumbers.join(', ')
+      );
+
+    } else {
+
+      setText(
+        '#invalidNumbers',
+        'কোনো নিশ্চিত Invalid Key পাওয়া যায়নি।'
+      );
+
+    }
+
+    status.textContent = v.success
+      ? 'পরীক্ষা সম্পন্ন।'
+      : 'কোনো গ্রহণযোগ্য Key পাওয়া যায়নি।';
+
+    status.className = v.success
+      ? 'success'
+      : 'error';
+
+  } catch (error) {
+
+    status.textContent = error.message;
+    status.className = 'error';
+
+  }
+
+  btn.disabled = false;
+
+};
+
+
+// --------------------------------------------------
+// GEMINI CONNECTION TEST
+// --------------------------------------------------
+
+$('#testBtn').onclick = async () => {
+
+  const btn = $('#testBtn');
+
+  const prompt = $('#prompt').value.trim();
+
+  if (!prompt) {
+
+    $('#testStatus').textContent =
+      'Prompt খালি রাখা যাবে না।';
+
+    $('#testStatus').className = 'error';
+
+    return;
+  }
+
+  if (prompt.length > 1000) {
+
+    $('#testStatus').textContent =
+      'Prompt সর্বোচ্চ 1000 Characters হতে পারবে।';
+
+    $('#testStatus').className = 'error';
+
+    return;
+  }
+
+  btn.disabled = true;
+
+  $('#testStatus').textContent =
+    'Gemini Response অপেক্ষা করছি...';
+
+  $('#testStatus').className = 'mut';
+
+  $('#testResult').textContent = 'Testing...';
+
+  setText('#usedModel', '...');
+  setText('#attempts', '...');
+  setText('#finishReason', '...');
+
+  try {
+
+    const result = await api(
+      '/api/gemini/test',
+      { prompt }
+    );
+
+    const t = result.test;
+
+    setText('#usedModel', t.model);
+    setText('#attempts', t.attempts);
+    setText('#finishReason', t.finishReason);
+
+    $('#testResult').textContent =
+      JSON.stringify(t.response, null, 2);
+
+    $('#testStatus').textContent =
+      'Gemini Test সফল হয়েছে।';
+
+    $('#testStatus').className = 'success';
+
+  } catch (error) {
+
+    $('#testStatus').textContent =
+      'Test Failed: ' + error.message;
+
+    $('#testStatus').className = 'error';
+
+    $('#testResult').textContent =
+      error.message;
+
+  }
+
+  btn.disabled = false;
+
+};
+
+
+// --------------------------------------------------
+// CLEAR TEST
+// --------------------------------------------------
+
+$('#clearBtn').onclick = () => {
+
+  $('#testResult').textContent =
+    'এখানে Gemini Response দেখা যাবে।';
+
+  $('#testStatus').textContent =
+    'এখনো পরীক্ষা করা হয়নি।';
+
+  $('#testStatus').className = 'mut';
+
+  setText('#usedModel', '—');
+  setText('#attempts', '—');
+  setText('#finishReason', '—');
+
+};
+
+</script>
+
+</body>
+</html>
