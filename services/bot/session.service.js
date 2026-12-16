@@ -3,7 +3,25 @@
 
 const db = require('../../config/firebase');
 
-const HANDOVER_TTL_MS = 6 * 60 * 60 * 1000;
+// --------------------------------------------------
+// HANDOVER CONFIGURATION
+// --------------------------------------------------
+
+// .env-এর HANDOVER_HOURS থেকে সময় নিয়ন্ত্রণ হবে।
+// উদাহরণ: HANDOVER_HOURS=7 হলে ৭ ঘণ্টা।
+
+const HANDOVER_HOURS = Number(process.env.HANDOVER_HOURS);
+
+const HANDOVER_TTL_MS =
+  (
+    Number.isFinite(HANDOVER_HOURS) && HANDOVER_HOURS > 0
+      ? HANDOVER_HOURS
+      : 6
+  ) * 60 * 60 * 1000;
+
+// --------------------------------------------------
+// DEFAULT SESSION
+// --------------------------------------------------
 
 const blankOrder = () => ({
   items: [],
@@ -26,6 +44,10 @@ const blank = () => ({
   collectionId: null,
   lastActive: 0,
 });
+
+// --------------------------------------------------
+// FIRESTORE REFERENCE
+// --------------------------------------------------
 
 const ref = (pageId, psid) =>
   db.collection('botSessions').doc(`${pageId}_${psid}`);
@@ -119,7 +141,7 @@ async function listHandoverSessions(pageId = '') {
       session.handover?.at || 0
     );
 
-    // ৬ ঘণ্টা শেষ হলে Handover স্বয়ংক্রিয়ভাবে বন্ধ।
+    // .env-এ নির্ধারিত সময় শেষ হলে Handover বন্ধ হবে।
     if (
       !handoverAt ||
       now - handoverAt >= HANDOVER_TTL_MS
@@ -145,6 +167,7 @@ async function listHandoverSessions(pageId = '') {
     });
   }
 
+  // সর্বশেষ Handover আগে দেখাবে।
   results.sort(
     (a, b) => b.handoverAt - a.handoverAt
   );
@@ -194,4 +217,5 @@ module.exports = {
   resumeAI,
 
   HANDOVER_TTL_MS,
+  HANDOVER_HOURS,
 };
