@@ -224,18 +224,18 @@ function priceOrder(o, index) {
     const hit = index.get(UP(item.variantSku));
 
     if (!hit) {
-      problems.push(\`\${item.variantSku} পাওয়া যায়নি\`);
+      problems.push(`${item.variantSku} পাওয়া যায়নি`);
       continue;
     }
 
     const { p, v } = hit;
     const price = cat.priceOf(p, v);
 
-    if ((v.stock ?? 0) < item.qty) {
-      problems.push(
-        \`\${p.name || p.title} (\${labelOf(v)}) স্টকে আছে \${v.stock ?? 0}টি\`
-      );
-    }
+  if ((v.stock ?? 0) < item.qty) {
+  problems.push(
+    `${p.name || p.title} (${labelOf(v)}) স্টকে আছে ${v.stock ?? 0}টি`
+  );
+}
 
     lines.push({
       productSku: p.sku,
@@ -267,37 +267,37 @@ function priceOrder(o, index) {
 function summaryText(o, priced) {
   const lines = priced.lines.map(
     (line, i) =>
-      \`\${i + 1}) \${line.name}\${
+      `${i + 1}) ${line.name}${
         line.color || line.size
-          ? \` (\${[line.color, line.size].filter(Boolean).join('/')})\`
+          ? ` (${[line.color, line.size].filter(Boolean).join('/')})`
           : ''
-      } x\${line.qty} = \${line.lineTotal}৳\`
+      } x${line.qty} = ${line.lineTotal}৳`
   );
 
   return [
     '🧾 আপনার অর্ডার:',
     ...lines,
     '',
-    \`সাবটোটাল: \${priced.subtotal}৳\`,
-    \`ডেলিভারি চার্জ: \${priced.delivery}৳\`,
-    \`মোট: \${priced.total}৳\`,
+    `সাবটোটাল: ${priced.subtotal}৳`,
+    `ডেলিভারি চার্জ: ${priced.delivery}৳`,
+    `মোট: ${priced.total}৳`,
     '',
-    \`নাম: \${o.name}\`,
-    \`ফোন: \${o.phone}\`,
-    \`ঠিকানা: \${o.address}\`,
+    `নাম: ${o.name}`,
+    `ফোন: ${o.phone}`,
+    `ঠিকানা: ${o.address}`,
     '',
     'সব ঠিক থাকলে কনফার্ম করুন 👇',
   ].join('\n');
 }
 
 const makeOrderId = () =>
-  \`NF\${new Date()
+  `NF${new Date()
     .toISOString()
     .slice(2, 10)
-    .replace(/-/g, '')}-\${Math.random()
+    .replace(/-/g, '')}-${Math.random()
     .toString(36)
     .slice(2, 6)
-    .toUpperCase()}\`;
+    .toUpperCase()}`;
 
 function nextStep(session, index, lead) {
   const o = session.order;
@@ -305,7 +305,7 @@ function nextStep(session, index, lead) {
 
   if (missing.length) {
     return {
-      text: \`\${lead}\n\${T.ask[missing[0]]}\`,
+      text: `${lead}\n${T.ask[missing[0]]}`,
       qr: ORDER_QR,
     };
   }
@@ -347,7 +347,7 @@ function addVariant(session, p, v, qty = 1) {
     name: p.name || p.title || '',
   };
 
-  return \`✅ \${p.name || p.title} (\${labelOf(v)}) × \${qty} যোগ হয়েছে — \${cat.priceOf(p, v) * qty}৳\`;
+  return `✅ ${p.name || p.title} (${labelOf(v)}) × ${qty} যোগ হয়েছে — ${cat.priceOf(p, v) * qty}৳`;
 }
 
 function variantPicker(p, variants) {
@@ -357,7 +357,7 @@ function variantPicker(p, variants) {
 
   if (colors.length) {
     return {
-      text: \`\${p.name || p.title} (কোড: \${p.sku}) — কোন রঙটি নিতে চান?\`,
+      text: `${p.name || p.title} (কোড: ${p.sku}) — কোন রঙটি নিতে চান?`,
       qr: colors.slice(0, 13).map((color) => {
         const first = variants.find(
           (v) => String(v.color || '').trim() === color
@@ -371,7 +371,7 @@ function variantPicker(p, variants) {
   }
 
   return {
-    text: \`\${p.name || p.title} — কোন সাইজটি নিতে চান?\`,
+    text: `${p.name || p.title} — কোন সাইজটি নিতে চান?`,
     qr: variants.slice(0, 13).map((v) => ({
       title: String(v.size || labelOf(v)).slice(0, 20),
       payload: 'VAR:' + v.variantSku,
@@ -384,12 +384,12 @@ function quantityPicker(p, v) {
   const max = Math.min(stock, 10);
 
   return {
-    text: \`\${p.name || p.title} (\${labelOf(v)}) — কতটি নিতে চান? স্টকে আছে \${stock}টি।\`,
+    text: `${p.name || p.title} (${labelOf(v)}) — কতটি নিতে চান? স্টকে আছে ${stock}টি।`,
     qr: Array.from({ length: max }, (_, i) => {
       const qty = i + 1;
       return {
-        title: \`\${qty}টি\`,
-        payload: \`QTY:\${encodeURIComponent(v.variantSku)}:\${qty}\`,
+        title: `${qty}টি`,
+        payload: `QTY:${encodeURIComponent(v.variantSku)}:${qty}`,
       };
     }),
   };
@@ -441,7 +441,7 @@ function deliveryAnswer(zone) {
   const area = zone === 'inside' ? 'ঢাকার ভেতরে' : 'ঢাকার বাইরে';
 
   return {
-    text: \`\${area} ডেলিভারি চার্জ \${amount} টাকা। 😊 আর কিছু জানতে চান?\`,
+    text: `${area} ডেলিভারি চার্জ ${amount} টাকা। 😊 আর কিছু জানতে চান?`,
     qr: MAIN_QR,
   };
 }
@@ -471,10 +471,10 @@ async function askGemini({ session, products, index, text, images }) {
   // Conversation transcript is intentionally not stored or sent to Gemini.
 
   const prompt =
-    \`CATALOG:\n\${JSON.stringify(cat.compact(products))}\n\n\` +
-    \`ORDER_STATE: \${JSON.stringify(state)}\n\` +
-    \`MISSING: \${JSON.stringify(missingOf(o))}\n\n\` +
-    \`CUSTOMER: \${text || '(ছবি পাঠিয়েছে)'}\`;
+    `CATALOG:\n${JSON.stringify(cat.compact(products))}\n\n` +
+    `ORDER_STATE: ${JSON.stringify(state)}\n` +
+    `MISSING: ${JSON.stringify(missingOf(o))}\n\n` +
+    `CUSTOMER: ${text || '(ছবি পাঠিয়েছে)'}`;
 
   const parts = [
     { text: prompt },
@@ -609,7 +609,7 @@ async function confirmOrder({
       fb.sendMessage(
         cfg.accessToken,
         process.env.ADMIN_PSID,
-        \`🛒 নতুন অর্ডার \${orderId}\n\${o.name} - \${o.phone}\nমোট \${priced.total}৳\`
+        `🛒 নতুন অর্ডার ${orderId}\n${o.name} - ${o.phone}\nমোট ${priced.total}৳`
       ).catch(() => {});
     }
   }
@@ -621,10 +621,10 @@ async function confirmOrder({
 
   return {
     text:
-      \`✅ আপনার অর্ডার কনফার্ম হয়েছে!\n\` +
-      \`অর্ডার আইডি: \${orderId}\n\` +
-      \`মোট: \${priced.total}৳\n\` +
-      \`আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚\` +
+      `✅ আপনার অর্ডার কনফার্ম হয়েছে!\n` +
+      `অর্ডার আইডি: ${orderId}\n` +
+      `মোট: ${priced.total}৳\n` +
+      `আমরা শীঘ্রই যোগাযোগ করব। ধন্যবাদ 💚` +
       (dry ? '\n(টেস্ট মোড: অর্ডার সেভ হয়নি)' : ''),
 
     qr: [],
@@ -713,7 +713,7 @@ async function decide({
         : allowed.find((collection) => collection.id === id)?.name || id;
 
     return {
-      text: \`\${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?\`,
+      text: `${name} কালেকশন বেছে নিয়েছেন ✨ কী দেখতে চান?`,
       qr: qrMain,
     };
   }
@@ -846,7 +846,7 @@ async function decide({
     }
 
     return {
-      text: \`\${freshProduct.name || freshProduct.title} — \${selectedColor} রঙের কোন সাইজটি নিতে চান?\`,
+      text: `${freshProduct.name || freshProduct.title} — ${selectedColor} রঙের কোন সাইজটি নিতে চান?`,
       qr: sameColor.slice(0, 13).map((variant) => ({
         title: String(variant.size || labelOf(variant)).slice(0, 20),
         payload: 'VAR:' + variant.variantSku,
@@ -933,7 +933,7 @@ async function decide({
 
     if (remaining < qty) {
       return {
-        text: \`দুঃখিত! এই সাইজে আর \${Math.max(0, remaining)}টি স্টকে আছে। পরিমাণ আবার বেছে নিন।\`,
+        text: `দুঃখিত! এই সাইজে আর ${Math.max(0, remaining)}টি স্টকে আছে। পরিমাণ আবার বেছে নিন।`,
         qr: quantityPicker(freshProduct, {
           ...freshVariant,
           stock: Math.max(0, remaining),
@@ -1212,7 +1212,7 @@ async function deliver(cfg, psid, pageId, result, dry, out) {
   if (dry) return;
 
   const mark = () =>
-    recentBot.set(\`\${pageId}_\${psid}\`, Date.now());
+    recentBot.set(`${pageId}_${psid}`, Date.now());
 
   mark();
 
@@ -1427,7 +1427,7 @@ async function markHandover(pageId, psid, echo = {}) {
   }
 
   if (
-    Date.now() - (recentBot.get(\`\${pageId}_\${psid}\`) || 0) <
+    Date.now() - (recentBot.get(`${pageId}_${psid}`) || 0) <
     6000
   ) {
     return;
