@@ -4,63 +4,200 @@
 const CAP = 120;
 
 // --------------------------------------------------
-// NORMALIZE FIRESTORE PRODUCT SCHEMA
+// HELPERS
 // --------------------------------------------------
 
-function normalizeVariant(v = {}) {
+const str = (value) =>
+  String(value ?? '').trim();
+
+const positiveNumber = (...values) => {
+  for (const value of values) {
+    if (
+      value !== null &&
+      value !== undefined &&
+      value !== '' &&
+      Number.isFinite(Number(value)) &&
+      Number(value) > 0
+    ) {
+      return Number(value);
+    }
+  }
+
+  return 0;
+};
+
+function unique(values) {
+  return [...new Set(values.map(str).filter(Boolean))];
+}
+
+// --------------------------------------------------
+// NORMALIZE VARIANT
+// --------------------------------------------------
+
+function normalizeVariant(v = {}, product = {}) {
+  const attributes = v.attributes || {};
+
   return {
     ...v,
 
-    // New schema + legacy schema
-    variantSku: String(v.variantSku || v.sku || ''),
+    variantSku: str(
+      v.variantSku || v.sku || ''
+    ),
+
+    barcode: str(v.barcode || ''),
+
     stock: Math.max(
       0,
       Number(v.stockQuantity ?? v.stock ?? 0) || 0
     ),
 
-    color: String(
-      v.attributes?.color ??
+    color: str(
+      attributes.color ??
       v.color ??
       v.name ??
       ''
     ),
 
-    size: String(
-      v.attributes?.size ??
+    size: str(
+      attributes.size ??
       v.size ??
       ''
     ),
 
-    sellingPrice: Math.max(
-      0,
-      Number(v.sellingPrice ?? v.price ?? 0) || 0
+    // Null variant price হলে Product-এর দাম ব্যবহার হবে।
+    sellingPrice: positiveNumber(
+      v.sellingPrice,
+      v.discountPrice,
+      v.price,
+      product.sellingPrice,
+      product.discountPrice,
+      product.price
+    ),
+
+    regularPrice: positiveNumber(
+      v.regularPrice,
+      v.realPrice,
+      product.regularPrice,
+      product.price
     ),
 
     active: v.active !== false,
   };
 }
 
+// --------------------------------------------------
+// NORMALIZE PRODUCT
+// --------------------------------------------------
+
 function normalizeProduct(p = {}) {
-  return {
+  const catalog = Array.isArray(p.catalog)
+    ? p.catalog
+    : [];
+
+  const catalogCategories = catalog.flatMap((entry) =>
+    Array.isArray(entry?.categories)
+      ? entry.categories
+      : []
+  );
+
+  const collectionIds = unique([
+    ...(Array.isArray(p.collectionIds)
+      ? p.collectionIds
+      : []),
+
+    ...catalogCategories.map(
+      (item) => item.collectionId
+    ),
+
+    ...catalog.map(
+      (item) => item.collectionId
+    ),
+  ]);
+
+  const categoryIds = unique([
+    ...(Array.isArray(p.categoryIds)
+      ? p.categoryIds
+      : []),
+
+    ...catalogCategories.map(
+      (item) => item.categoryId
+    ),
+  ]);
+
+  const subcategoryIds = unique([
+    ...(Array.isArray(p.subcategoryIds)
+      ? p.subcategoryIds
+      : []),
+
+    ...catalogCategories.flatMap((item) =>
+      Array.isArray(item.subcategoryIds)
+        ? item.subcategoryIds
+        : []
+    ),
+  ]);
+
+  const categoryKeys = unique([
+    ...(Array.isArray(p.categoryKeys)
+      ? p.categoryKeys
+      : []),
+
+    ...catalogCategories.flatMap((item) =>
+      Array.isArray(item.categoryKeys)
+        ? item.categoryKeys
+        : []
+    ),
+  ]);
+
+  const subcategoryKeys = unique([
+    ...(Array.isArray(p.subcategoryKeys)
+      ? p.subcategoryKeys
+      : []),
+
+    ...catalogCategories.flatMap((item) =>
+      Array.isArray(item.subcategoryKeys)
+        ? item.subcategoryKeys
+        : []
+    ),
+  ]);
+
+  const product = {
     ...p,
 
-    id: String(p.id || ''),
+    id: str(p.id || ''),
 
-    name: String(p.name || p.title || ''),
+    name: str(p.name || p.title || ''),
 
-    sku: String(p.sku || ''),
+    sku: str(p.sku || ''),
 
-    variants: Array.isArray(p.variants)
-      ? p.variants.map(normalizeVariant)
-      : [],
+    barcode: str(p.barcode || ''),
+
+    collectionIds,
+    categoryIds,
+    subcategoryIds,
+    categoryKeys,
+    subcategoryKeys,
+
+    variants: [],
   };
+
+  product.variants = Array.isArray(p.variants)
+    ? p.variants.map((v) =>
+        normalizeVariant(v, product)
+      )
+    : [];
+
+  return product;
 }
+
+// --------------------------------------------------
+// PRODUCT STATUS
+// --------------------------------------------------
 
 function isProductActive(p) {
   if (p.active === false) return false;
   if (p.deleted === true) return false;
 
-  const status = String(p.status || '').toLowerCase();
+  const status = str(p.status).toLowerCase();
 
   if (
     status &&
@@ -76,30 +213,39 @@ function isProductActive(p) {
 // COLLECTION MATCHING
 // --------------------------------------------------
 
-function inCollection(p, id) {
-  const target = String(id);
+function inCollection(input, id) {
+  const p = normalizeProduct(input);
+  const target = str(id);
 
-  const assigned = Array.isArray(p.assignments)
+  if (!target) return false;
+
+  if (p.collectionIds.includes(target)) {
+    return true;
+  }
+
+  const assignments = Array.isArray(p.assignments)
     ? p.assignments
     : [];
 
-  const assignmentMatch = assigned.some((a) =>
-    String(a?.collectionId || '') === target
+  const assignmentMatch = assignments.some((item) =>
+    str(item?.collectionId) === target
   );
 
   if (assignmentMatch) return true;
 
-  const values = [
-    p.collectionIds,
+  const legacyValues = [
     p.collections,
     p.collectionId,
     p.collection,
   ];
 
-  return values.some((v) =>
-    Array.isArray(v)
-      ? v.some((x) => String(x?.id ?? x) === target)
-      : v != null && String(v?.id ?? v) === target
+  return legacyValues.some((value) =>
+    Array.isArray(value)
+      ? value.some((item) =>
+          str(item?.id ?? item) === target
+        )
+      : value != null &&
+        str(value?.id ?? value) === target
   );
 }
 
@@ -107,58 +253,87 @@ function inCollection(p, id) {
 // PRICE & STOCK
 // --------------------------------------------------
 
-function priceOf(product, variant = {}) {
-  const value =
-    variant.sellingPrice ??
-    variant.price ??
-    product.sellingPrice ??
-    product.price ??
-    0;
+function priceOf(input, variant = {}) {
+  const p = normalizeProduct(input);
 
-  return Math.max(0, Number(value) || 0);
+  const v = variant && Object.keys(variant).length
+    ? variant
+    : {};
+
+  return positiveNumber(
+    v.sellingPrice,
+    v.discountPrice,
+    v.price,
+    p.sellingPrice,
+    p.discountPrice,
+    p.price
+  );
 }
 
-function activeVariants(product) {
-  return (product.variants || []).filter(
+function regularPriceOf(input, variant = {}) {
+  const p = normalizeProduct(input);
+
+  return positiveNumber(
+    variant.regularPrice,
+    variant.realPrice,
+    p.regularPrice,
+    p.realPrice,
+    p.price,
+    priceOf(p, variant)
+  );
+}
+
+function activeVariants(input) {
+  const p = normalizeProduct(input);
+
+  return p.variants.filter(
     (v) => v.active !== false
   );
 }
 
-function inStock(product) {
-  return activeVariants(product).filter(
+function inStock(input) {
+  return activeVariants(input).filter(
     (v) => Number(v.stock || 0) > 0
   );
 }
 
-function lowestPrice(product) {
-  const variants = inStock(product);
+function totalStock(input) {
+  return inStock(input).reduce(
+    (sum, variant) =>
+      sum + Number(variant.stock || 0),
+    0
+  );
+}
+
+function lowestPrice(input) {
+  const p = normalizeProduct(input);
+  const variants = inStock(p);
 
   if (variants.length) {
     return Math.min(
-      ...variants.map((v) => priceOf(product, v))
+      ...variants.map((v) => priceOf(p, v))
     );
   }
 
-  return 0;
+  return priceOf(p);
 }
 
 // --------------------------------------------------
 // COLLECTION SCOPE
 // --------------------------------------------------
 
-function scope(products, cfg = {}, session = {}, allowed = []) {
-  const normalized = (Array.isArray(products) ? products : [])
+function scope(
+  products,
+  cfg = {},
+  session = {},
+  allowed = []
+) {
+  const normalized = (
+    Array.isArray(products) ? products : []
+  )
     .map(normalizeProduct)
     .filter(isProductActive);
 
-  // One selected collection
-  if (allowed.length === 1) {
-    return normalized.filter((p) =>
-      inCollection(p, allowed[0].id)
-    );
-  }
-
-  // Customer selected a collection in current session
   if (
     session.collectionId &&
     session.collectionId !== '*'
@@ -168,14 +343,24 @@ function scope(products, cfg = {}, session = {}, allowed = []) {
     );
   }
 
-  // Page configured for selected collections
   if (cfg.mode === 'selected') {
+    const selectedIds = (cfg.collectionIds || [])
+      .map(str)
+      .filter(Boolean);
+
     return normalized.filter((p) =>
-      allowed.some((c) => inCollection(p, c.id))
+      selectedIds.some((id) =>
+        inCollection(p, id)
+      )
     );
   }
 
-  // Default: all collections
+  if (allowed.length === 1) {
+    return normalized.filter((p) =>
+      inCollection(p, allowed[0].id)
+    );
+  }
+
   return normalized;
 }
 
@@ -183,24 +368,47 @@ function scope(products, cfg = {}, session = {}, allowed = []) {
 // SEARCH TEXT
 // --------------------------------------------------
 
-function textOf(p) {
-  const assignmentText = (p.assignments || [])
-    .flatMap((a) => [
-      a.collectionId,
-      a.categoryId,
-      a.subCategoryId,
-      a.subcategoryId,
-    ]);
+function textOf(input) {
+  const p = normalizeProduct(input);
+
+  const assignmentText = (
+    Array.isArray(p.assignments)
+      ? p.assignments
+      : []
+  ).flatMap((item) => [
+    item.collectionId,
+    item.categoryId,
+    item.subCategoryId,
+    item.subcategoryId,
+  ]);
+
+  const variantText = p.variants.flatMap((v) => [
+    v.variantSku,
+    v.barcode,
+    v.color,
+    v.size,
+  ]);
 
   return [
     p.name,
     p.title,
     p.sku,
+    p.barcode,
+    p.description,
     p.category,
     p.categoryId,
     p.subcategory,
     p.subcategoryId,
+
+    ...p.collectionIds,
+    ...p.categoryIds,
+    ...p.subcategoryIds,
+    ...p.categoryKeys,
+    ...p.subcategoryKeys,
+
     ...assignmentText,
+    ...variantText,
+
     ...(Array.isArray(p.tags) ? p.tags : []),
   ]
     .filter(Boolean)
@@ -212,17 +420,11 @@ function textOf(p) {
 // PRODUCT SCORE
 // --------------------------------------------------
 
-function discountPct(p) {
+function discountPct(input) {
+  const p = normalizeProduct(input);
   const variant = inStock(p)[0] || {};
 
-  const regular = Number(
-    variant.regularPrice ??
-    variant.realPrice ??
-    p.regularPrice ??
-    p.realPrice ??
-    0
-  );
-
+  const regular = regularPriceOf(p, variant);
   const selling = priceOf(p, variant);
 
   return regular > selling && selling > 0
@@ -230,7 +432,9 @@ function discountPct(p) {
     : 0;
 }
 
-function score(p) {
+function score(input) {
+  const p = normalizeProduct(input);
+
   return (
     Number(p.sold ?? p.salesCount ?? p.orders ?? 0) * 10 +
     (p.featured ? 50 : 0) +
@@ -246,10 +450,14 @@ function search(products, q = {}, limit = 6) {
   const keywords = (
     Array.isArray(q.keywords) ? q.keywords : []
   )
-    .map((k) => String(k).toLowerCase().trim())
+    .map((keyword) =>
+      str(keyword).toLowerCase()
+    )
     .filter(Boolean);
 
-  let list = (Array.isArray(products) ? products : [])
+  let list = (
+    Array.isArray(products) ? products : []
+  )
     .map(normalizeProduct)
     .filter(isProductActive)
     .filter((p) => inStock(p).length > 0);
@@ -286,12 +494,14 @@ function search(products, q = {}, limit = 6) {
 
   const sort =
     q.sort === 'price_low'
-      ? (a, b) => lowestPrice(a) - lowestPrice(b)
+      ? (a, b) =>
+          lowestPrice(a) - lowestPrice(b)
       : q.sort === 'price_high'
-        ? (a, b) => lowestPrice(b) - lowestPrice(a)
+        ? (a, b) =>
+            lowestPrice(b) - lowestPrice(a)
         : (a, b) =>
             score(b) - score(a) ||
-            lowestPrice(b) - lowestPrice(a);
+            lowestPrice(a) - lowestPrice(b);
 
   const maxResults = Math.min(
     Math.max(Number(limit) || 6, 1),
@@ -305,7 +515,9 @@ function search(products, q = {}, limit = 6) {
 // PRODUCT IMAGE
 // --------------------------------------------------
 
-function imageOf(p) {
+function imageOf(input) {
+  const p = normalizeProduct(input);
+
   const firstImage = Array.isArray(p.images)
     ? p.images[0]
     : null;
@@ -319,7 +531,10 @@ function imageOf(p) {
     firstImage ||
     p.variants?.[0]?.image;
 
-  if (typeof image === 'string' && image.startsWith('https://')) {
+  if (
+    typeof image === 'string' &&
+    image.startsWith('https://')
+  ) {
     return image;
   }
 
@@ -334,27 +549,36 @@ function toCard(input) {
   const p = normalizeProduct(input);
   const variants = inStock(p);
 
-  const sizes = [
-    ...new Set(
-      variants
-        .map((v) => v.size)
-        .filter(Boolean)
-    ),
-  ].join(', ');
+  const sizes = unique(
+    variants.map((v) => v.size)
+  ).join(', ');
+
+  const colors = unique(
+    variants.map((v) => v.color)
+  ).join(', ');
 
   const price = lowestPrice(p);
+  const regular = regularPriceOf(
+    p,
+    variants[0] || {}
+  );
+
+  const hasDiscount =
+    regular > price && price > 0;
 
   return {
     sku: p.sku,
 
-    title: String(
+    title: str(
       p.name || p.title || p.sku || 'প্রোডাক্ট'
     ).slice(0, 80),
 
     subtitle: [
       p.sku ? `কোড: ${p.sku}` : '',
-      price ? `${price}৳ থেকে` : '',
+      price ? `${price}৳` : '',
+      hasDiscount ? `আগে ${regular}৳` : '',
       sizes ? `সাইজ: ${sizes}` : '',
+      colors ? `কালার: ${colors}` : '',
     ]
       .filter(Boolean)
       .join(' · ')
@@ -366,34 +590,37 @@ function toCard(input) {
 
 // --------------------------------------------------
 // SAFE GEMINI CATALOG
-// Cost price / private data is never included.
+// Private cost data is never included.
 // --------------------------------------------------
 
 function compact(products) {
-  return (Array.isArray(products) ? products : [])
+  return (
+    Array.isArray(products) ? products : []
+  )
     .map(normalizeProduct)
     .filter(isProductActive)
     .slice(0, CAP)
     .map((p) => ({
       sku: p.sku,
-
+      barcode: p.barcode,
       name: p.name,
 
-      cat: p.category || p.categoryId || '',
+      cat: [
+        ...p.collectionIds,
+        ...p.categoryIds,
+        ...p.subcategoryIds,
+      ].join(', '),
+
+      description: str(p.description).slice(0, 250),
 
       variants: activeVariants(p).map((v) => ({
         vs: v.variantSku,
-
+        barcode: v.barcode,
         c: v.color,
-
         s: v.size,
-
         price: priceOf(p, v),
-
-        stock: Math.min(
-          Math.max(Number(v.stock) || 0, 0),
-          20
-        ),
+        regularPrice: regularPriceOf(p, v),
+        stock: Number(v.stock || 0),
       })),
     }));
 }
@@ -409,8 +636,10 @@ module.exports = {
 
   inCollection,
   priceOf,
+  regularPriceOf,
   activeVariants,
   inStock,
+  totalStock,
   lowestPrice,
 
   scope,
