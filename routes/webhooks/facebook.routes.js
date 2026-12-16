@@ -3,6 +3,8 @@
 
 const router = require('express').Router();
 
+const db = require('../../config/firebase');
+
 const verifySignature = require('../../middleware/verifySignature');
 
 const {
@@ -21,6 +23,33 @@ const {
 const {
   toBase64,
 } = require('../../services/channels/media');
+
+const {
+  ensureFresh,
+  peekProducts,
+} = require('../../services/products.service');
+
+const catalog = require('../../services/bot/catalog.service');
+
+const {
+  getMapping,
+} = require('../../services/facebookPostMap.service');
+
+// --------------------------------------------------
+// CONFIG
+// --------------------------------------------------
+
+const GRAPH_VERSION =
+  process.env.GRAPH_VERSION || 'v21.0';
+
+const GRAPH_URL =
+  `https://graph.facebook.com/${GRAPH_VERSION}`;
+
+const COMMENT_COLLECTION = 'facebookCommentEvents';
+
+const PUBLIC_REPLY_TEXT =
+  process.env.FACEBOOK_PUBLIC_COMMENT_REPLY ||
+  'স্যার, বিস্তারিত জানতে ইনবক্স দেখুন। ❤️';
 
 // --------------------------------------------------
 // CUSTOMER PROFILE CACHE
@@ -42,11 +71,8 @@ async function getCustomerName(config, pageId, psid) {
   if (!config?.accessToken) return '';
 
   try {
-    const graphVersion =
-      process.env.GRAPH_VERSION || 'v21.0';
-
     const url = new URL(
-      `https://graph.facebook.com/${graphVersion}/${encodeURIComponent(psid)}`
+      `${GRAPH_URL}/${encodeURIComponent(psid)}`
     );
 
     url.searchParams.set(
@@ -68,7 +94,8 @@ async function getCustomerName(config, pageId, psid) {
 
     if (!response.ok || data.error) {
       throw new Error(
-        data.error?.message || 'Facebook profile পাওয়া যায়নি।'
+        data.error?.message ||
+        'Facebook profile পাওয়া যায়নি।'
       );
     }
 
@@ -106,6 +133,514 @@ async function getCustomerName(config, pageId, psid) {
 }
 
 // --------------------------------------------------
+// GRAPH API REQUEST
+// --------------------------------------------------
+
+async function graphPost(path, accessToken, params = {}) {
+  if (!accessToken) {
+    throw new Error('Facebook Page Access Token পাওয়া যায়নি।');
+  }
+
+  const url = new URL(
+    `${GRAPH_URL}/${path.replace(/^\/+/, '')}`
+  );
+
+  const body = new URLSearchParams();
+
+  body.set('access_token', accessToken);
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null) {
+      body.set(key, String(value));
+    }
+  }
+
+  const response = await fetch(url.toString(), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body,
+    signal: AbortSignal.timeout(12000),
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok || data.error) {
+    const error = new Error(
+      data.error?.message ||
+      `Facebook API Error: ${response.status}`
+    );
+
+    error.code = data.error?.code;
+    error.status = response.status;
+
+    throw error;
+  }
+
+  return data;
+}
+
+// --------------------------------------------------
+// PRODUCT IMAGE
+// --------------------------------------------------
+
+function getProductImage(product) {
+  const firstImage = Array.isArray(product.images)
+    ? product.images[0]
+    : null;
+
+  const candidates = [
+    product.image,
+    product.imageUrl,
+    product.thumbnail,
+    firstImage?.url,
+    firstImage?.secure_url,
+    typeof firstImage === 'string' ? firstImage : '',
+  ];
+
+  return candidates.find(
+    (value) =>
+      typeof value === 'string' &&
+      /^https:\/\//i.test(value)
+  ) || '';
+}
+
+// --------------------------------------------------
+// PRODUCT AVAILABILITY
+// --------------------------------------------------
+
+function isAvailableProduct(product) {
+  if (!product) return false;
+
+  if (!catalog.isProductActive(product)) {
+    return false;
+  }
+
+  const variants = catalog.inStock(product);
+
+  if (Array.isArray(product.variants) && product.variants.length) {
+    return variants.length > 0;
+  }
+
+  const stock = Number(
+    product.totalStock ??
+    product.stock ??
+    product.stockQuantity ??
+    0
+  );
+
+  return stock > 0;
+}
+
+// --------------------------------------------------
+// PRODUCT DETAILS
+// --------------------------------------------------
+
+function buildProductMessage(product, mapping) {
+  const variants = catalog.inStock(product);
+
+  let price = 0;
+  let regularPrice = 0;
+
+  if (variants.length) {
+    price = Math.min(
+      ...variants.map((variant) =>
+        catalog.priceOf(product, variant)
+      ).filter((value) => value > 0)
+    );
+
+    regularPrice = Math.max(
+      ...variants.map((variant) =>
+        catalog.regularPriceOf(product, variant)
+      ).filter((value) => value > 0)
+    );
+  } else {
+    price = catalog.priceOf(product);
+    regularPrice = catalog.regularPriceOf(product);
+  }
+
+  const name = String(
+    product.name || product.title || 'প্রোডাক্ট'
+  ).trim();
+
+  const sku = String(
+    product.sku || mapping.sku || ''
+  ).trim();
+
+  const description = String(
+    product.description ||
+    product.shortDescription ||
+    product.summary ||
+    ''
+  )
+    .trim()
+    .slice(0, 450);
+
+  const image = getProductImage(product);
+
+  const lines = [
+    `আসসালামু আলাইকুম! ❤️`,
+    '',
+    `আপনার পছন্দের পণ্যের বিস্তারিত:`,
+    '',
+    `🛍️ ${name}`,
+    sku ? `Product Code: ${sku}` : '',
+    '',
+    regularPrice > price && price > 0
+      ? `আগের দাম: ৳${regularPrice}\nবর্তমান দাম: ৳${price}`
+      : price > 0
+        ? `দাম: ৳${price}`
+        : '',
+    '',
+    description,
+    '',
+    image
+      ? `🖼️ পণ্যের ছবি:\n${image}`
+      : '',
+    '',
+    'অর্ডার করতে চাইলে আমাদের মেসেজে জানান। 😊',
+  ];
+
+  return {
+    text: lines.filter(Boolean).join('\n'),
+    image,
+    price,
+    regularPrice,
+    sku,
+    name,
+  };
+}
+
+// --------------------------------------------------
+// ATOMIC COMMENT DEDUPLICATION
+// --------------------------------------------------
+
+async function reserveComment(commentId, data) {
+  const id = String(commentId || '').trim();
+
+  if (!id || id.includes('/')) {
+    return false;
+  }
+
+  const ref = db
+    .collection(COMMENT_COLLECTION)
+    .doc(id);
+
+  try {
+    await ref.create({
+      ...data,
+      status: 'processing',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    });
+
+    return true;
+
+  } catch (error) {
+    // Firestore ALREADY_EXISTS
+    if (
+      error.code === 6 ||
+      error.code === 'already-exists' ||
+      error.code === 'ALREADY_EXISTS'
+    ) {
+      return false;
+    }
+
+    throw error;
+  }
+}
+
+// --------------------------------------------------
+// COMMENT STATUS
+// --------------------------------------------------
+
+async function updateCommentStatus(commentId, data) {
+  await db
+    .collection(COMMENT_COLLECTION)
+    .doc(String(commentId))
+    .set(
+      {
+        ...data,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    );
+}
+
+// --------------------------------------------------
+// PUBLIC COMMENT REPLY
+// --------------------------------------------------
+
+async function sendPublicCommentReply(
+  commentId,
+  accessToken
+) {
+  return graphPost(
+    `${encodeURIComponent(commentId)}/comments`,
+    accessToken,
+    {
+      message: PUBLIC_REPLY_TEXT,
+    }
+  );
+}
+
+// --------------------------------------------------
+// PRIVATE MESSENGER REPLY
+// --------------------------------------------------
+
+async function sendPrivateCommentReply(
+  commentId,
+  accessToken,
+  message
+) {
+  // Meta Private Reply endpoint supports text message.
+  // Direct image attachment is not supported here.
+  return graphPost(
+    `${encodeURIComponent(commentId)}/private_replies`,
+    accessToken,
+    {
+      message,
+    }
+  );
+}
+
+// --------------------------------------------------
+// PROCESS FACEBOOK COMMENT
+// --------------------------------------------------
+
+async function handleComment(pageId, value) {
+  const item = String(value.item || '').toLowerCase();
+  const verb = String(value.verb || '').toLowerCase();
+
+  // শুধু নতুন Comment প্রসেস হবে।
+  if (item !== 'comment' || verb !== 'add') {
+    return;
+  }
+
+  const commentId = String(
+    value.comment_id || ''
+  ).trim();
+
+  const postId = String(
+    value.post_id || value.parent_id || ''
+  ).trim();
+
+  const customerId = String(
+    value.from?.id || ''
+  ).trim();
+
+  const customerName = String(
+    value.from?.name || ''
+  ).trim();
+
+  if (!commentId || !postId || !customerId) {
+    return;
+  }
+
+  // নিজের Page-এর Comment বাদ।
+  if (customerId === String(pageId)) {
+    return;
+  }
+
+  // ------------------------------------------------
+  // POST MAPPING CACHE
+  // ------------------------------------------------
+
+  const mapping = await getMapping(postId, pageId);
+
+  if (!mapping) {
+    return;
+  }
+
+  // ------------------------------------------------
+  // COMMENT DUPLICATE CHECK
+  // ------------------------------------------------
+
+  const reserved = await reserveComment(commentId, {
+    pageId: String(pageId),
+    postId,
+    commentId,
+    customerId,
+    customerName,
+    commentText: String(value.message || '').slice(0, 1000),
+    productId: mapping.productId,
+    sku: mapping.sku,
+  });
+
+  if (!reserved) {
+    console.log(
+      '[FACEBOOK COMMENT] Duplicate ignored:',
+      commentId
+    );
+
+    return;
+  }
+
+  let publicReplySent = false;
+  let privateReplySent = false;
+
+  try {
+    // ------------------------------------------------
+    // PAGE CONFIG
+    // ------------------------------------------------
+
+    const config = await getPageConfig(pageId);
+
+    if (
+      !config?.accessToken ||
+      config.active === false
+    ) {
+      throw new Error(
+        'Page inactive অথবা Access Token পাওয়া যায়নি।'
+      );
+    }
+
+    // ------------------------------------------------
+    // PRODUCT CACHE
+    // ------------------------------------------------
+
+    await ensureFresh({
+      sessionActive: false,
+    });
+
+    const product = peekProducts().find(
+      (item) =>
+        String(item.id) === String(mapping.productId)
+    );
+
+    if (!isAvailableProduct(product)) {
+      await updateCommentStatus(commentId, {
+        status: 'product_unavailable',
+        publicReplySent: false,
+        privateReplySent: false,
+      });
+
+      return;
+    }
+
+    // ------------------------------------------------
+    // BUILD MESSAGE
+    // ------------------------------------------------
+
+    const details = buildProductMessage(
+      product,
+      mapping
+    );
+
+    if (!details.price || details.price <= 0) {
+      await updateCommentStatus(commentId, {
+        status: 'invalid_product_price',
+      });
+
+      return;
+    }
+
+    // ------------------------------------------------
+    // PUBLIC COMMENT REPLY
+    // ------------------------------------------------
+
+    try {
+      await sendPublicCommentReply(
+        commentId,
+        config.accessToken
+      );
+
+      publicReplySent = true;
+
+      await updateCommentStatus(commentId, {
+        publicReplySent: true,
+        publicReplyAt: Date.now(),
+      });
+
+    } catch (error) {
+      console.error(
+        '[FACEBOOK PUBLIC COMMENT REPLY]',
+        error.message
+      );
+
+      await updateCommentStatus(commentId, {
+        publicReplySent: false,
+        publicReplyError: error.message.slice(0, 300),
+      });
+    }
+
+    // ------------------------------------------------
+    // PRIVATE INBOX REPLY
+    // ------------------------------------------------
+
+    try {
+      const result = await sendPrivateCommentReply(
+        commentId,
+        config.accessToken,
+        details.text
+      );
+
+      privateReplySent = true;
+
+      await updateCommentStatus(commentId, {
+        privateReplySent: true,
+        privateReplyAt: Date.now(),
+        privateMessageId: result.id || '',
+        messengerUserId: result.user_id || '',
+      });
+
+    } catch (error) {
+      console.error(
+        '[FACEBOOK PRIVATE REPLY]',
+        error.message
+      );
+
+      await updateCommentStatus(commentId, {
+        privateReplySent: false,
+        privateReplyError: error.message.slice(0, 300),
+      });
+    }
+
+    // ------------------------------------------------
+    // FINAL STATUS
+    // ------------------------------------------------
+
+    await updateCommentStatus(commentId, {
+      status:
+        publicReplySent && privateReplySent
+          ? 'completed'
+          : publicReplySent || privateReplySent
+            ? 'partial'
+            : 'failed',
+
+      publicReplySent,
+      privateReplySent,
+    });
+
+    console.log(
+      '[FACEBOOK COMMENT PROCESSED]',
+      {
+        pageId,
+        postId,
+        commentId,
+        sku: details.sku,
+        publicReplySent,
+        privateReplySent,
+      }
+    );
+
+  } catch (error) {
+    console.error(
+      '[FACEBOOK COMMENT PROCESSING]',
+      error.message
+    );
+
+    await updateCommentStatus(commentId, {
+      status: 'failed',
+      error: error.message.slice(0, 500),
+      publicReplySent,
+      privateReplySent,
+    }).catch(() => {});
+  }
+}
+
+// --------------------------------------------------
 // WEBHOOK VERIFY
 // --------------------------------------------------
 
@@ -133,10 +668,33 @@ router.post('/', verifySignature, (req, res) => {
   if (req.body.object !== 'page') return;
 
   for (const entry of req.body.entry || []) {
+    const pageId = String(entry.id || '');
+
+    // ----------------------------------------------
+    // MESSENGER EVENTS
+    // ----------------------------------------------
+
     for (const event of entry.messaging || []) {
-      handle(entry.id, event).catch((error) => {
+      handle(pageId, event).catch((error) => {
         console.error(
-          '[FACEBOOK WEBHOOK]',
+          '[FACEBOOK WEBHOOK MESSAGING]',
+          error.message
+        );
+      });
+    }
+
+    // ----------------------------------------------
+    // PAGE FEED / COMMENT EVENTS
+    // ----------------------------------------------
+
+    for (const change of entry.changes || []) {
+      if (change.field !== 'feed') continue;
+
+      const value = change.value || {};
+
+      handleComment(pageId, value).catch((error) => {
+        console.error(
+          '[FACEBOOK WEBHOOK COMMENT]',
           error.message
         );
       });
@@ -186,7 +744,7 @@ async function processAttachments(attachments = []) {
 }
 
 // --------------------------------------------------
-// PROCESS WEBHOOK EVENT
+// PROCESS MESSENGER EVENT
 // --------------------------------------------------
 
 async function handle(pageId, event) {
@@ -215,7 +773,6 @@ async function handle(pageId, event) {
       message.attachments || []
     );
 
-    // Bot-এর নিজের পাঠানো message চেনার নিয়ম।
     const isBotMessage =
       message.metadata === 'BOT' ||
       (
@@ -236,7 +793,6 @@ async function handle(pageId, event) {
           : ''
       );
 
-    // Bot ও Agent উভয়ের message History-তে save হবে।
     if (storedText || storedAttachments.length) {
       try {
         await saveMessage({
@@ -256,8 +812,6 @@ async function handle(pageId, event) {
       }
     }
 
-    // Agent reply দিলে ওই Customer-এর AI pause হবে।
-    // Bot-এর reply হলে markHandover নিজেই BOT echo বাদ দেবে।
     try {
       await markHandover(
         pageId,
@@ -371,5 +925,9 @@ async function handle(pageId, event) {
     images,
   });
 }
+
+// --------------------------------------------------
+// EXPORTS
+// --------------------------------------------------
 
 module.exports = router;
