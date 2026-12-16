@@ -18,8 +18,10 @@ const MAX_RETRY_MS = 60 * 60 * 1000;
 const COMPLETED_RETENTION_MS = 3 * 24 * 60 * 60 * 1000;
 const FAILED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
-const Timestamp = db.constructor.Timestamp;
-const FieldValue = db.constructor.FieldValue;
+const {
+  Timestamp,
+  FieldValue,
+} = require('firebase-admin/firestore');
 
 const collection = db.collection(COLLECTION);
 
