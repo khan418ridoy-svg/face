@@ -906,6 +906,120 @@ async function confirmOrder({
   };
 }
 
+
+
+
+
+function isOrderStatusQuery(value = '') {
+  const text = NORMAL(value).replace(/[?!.।]/g, ' ');
+
+  return (
+    /(?:আমার\s*)?অর্ডার(?:টা|টি)?\s*(?:আছে|আসে|কোথায়|কোথায়|কই|স্ট্যাটাস|চেক|দেখান|দেখবো|কি\s*অবস্থা)/i.test(text) ||
+    /(?:amar\s*)?order\s*(?:ase|ache|koi|status|check|update|ki\s*obostha)/i.test(text) ||
+    /order\s*status|check\s*(?:my\s*)?order/i.test(text)
+  );
+}
+
+async function getCustomerOrderStatus({ psid, pageId }) {
+  try {
+    const snapshot = await db
+      .collection(ORDERS_COLLECTION)
+      .where('channel.senderId', '==', String(psid))
+      .limit(20)
+      .get();
+
+    const orders = snapshot.docs
+      .map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      }))
+      .filter((order) =>
+        !order.pageId ||
+        String(order.pageId) === String(pageId)
+      )
+      .sort((a, b) => {
+        const timeA =
+          Number(a.createdAtMs) ||
+          Date.parse(a.createdAt || '') ||
+          0;
+
+        const timeB =
+          Number(b.createdAtMs) ||
+          Date.parse(b.createdAt || '') ||
+          0;
+
+        return timeB - timeA;
+      })
+      .slice(0, 3);
+
+    if (!orders.length) {
+      return {
+        text:
+          'এই Messenger অ্যাকাউন্ট থেকে কোনো অর্ডার খুঁজে পাইনি। 😊\n' +
+          'যে Facebook অ্যাকাউন্ট দিয়ে অর্ডার করেছিলেন, সেই অ্যাকাউন্ট থেকে মেসেজ দিন।',
+        qr: MAIN_QR,
+      };
+    }
+
+    const statusLabels = {
+      pending: 'অর্ডার গ্রহণ করা হয়েছে — অপেক্ষমাণ',
+      confirmed: 'অর্ডার কনফার্ম হয়েছে',
+      processing: 'অর্ডার প্রস্তুত করা হচ্ছে',
+      shipped: 'অর্ডার পাঠানো হয়েছে',
+      delivered: 'অর্ডার ডেলিভারি সম্পন্ন হয়েছে',
+      cancelled: 'অর্ডার বাতিল হয়েছে',
+    };
+
+    const lines = orders.map((order, index) => {
+      const items = Array.isArray(order.items)
+        ? order.items
+        : [];
+
+      const products = items.map((item) => {
+        const variant = [
+          item.color,
+          item.size,
+        ].filter(Boolean).join('/');
+
+        return (
+          `${safeText(item.name || 'প্রোডাক্ট', 70)}` +
+          `${variant ? ` (${variant})` : ''}` +
+          ` × ${Number(item.qty) || 1}`
+        );
+      });
+
+      const status = NORMAL(order.status || 'pending');
+
+      return [
+        `${index + 1}. অর্ডার আইডি: ${safeText(order.orderId || order.id, 50)}`,
+        `পণ্য: ${products.join(', ') || 'তথ্য পাওয়া যায়নি'}`,
+        `মোট: ${Number(order.total || 0).toLocaleString('bn-BD')} টাকা`,
+        `স্ট্যাটাস: ${statusLabels[status] || safeText(order.status || 'অপেক্ষমাণ', 40)}`,
+      ].join('\n');
+    });
+
+    return {
+      text:
+        `আপনার অর্ডারের তথ্য পেয়েছি 😊\n\n` +
+        lines.join('\n\n') +
+        '\n\nআর কিছু জানতে চান?',
+      qr: MAIN_QR,
+    };
+  } catch (error) {
+    console.error(
+      '[bot] Customer order lookup failed:',
+      error.message
+    );
+
+    return {
+      text:
+        'দুঃখিত! এই মুহূর্তে অর্ডারের তথ্য দেখা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন। 🙏',
+      qr: MAIN_QR,
+    };
+  }
+}
+
+
 // --------------------------------------------------
 // MAIN DECISION ENGINE
 // --------------------------------------------------
@@ -929,6 +1043,15 @@ async function decide({
 
   text = safeText(text, 10000);
   payload = safeText(payload, 1000);
+
+  // Customer order status lookup.
+// Must run before product search and Gemini.
+if (isOrderStatusQuery(text)) {
+  return getCustomerOrderStatus({
+    psid,
+    pageId,
+  });
+}
 
   const allCollections = peekCollections();
 
@@ -1803,8 +1926,9 @@ async function handleIncoming(event) {
     // ----------------------------------------------
     // HUMAN HANDOVER
     // ----------------------------------------------
+    
+if (session.handover.on && !isOrderStatusQuery(text)) {
 
-    if (session.handover.on) {
       const handoverAt = Number(session.handover.at || 0);
 
       if (
