@@ -1,6 +1,6 @@
 'use strict';
 
-/** 5
+/**
  * Facebook Messenger Order Bot
  * Product search, variant selection, stock validation,
  * customer information, delivery, confirmation and order save.
@@ -910,22 +910,38 @@ async function confirmOrder({
 
 
 
-function isOrderStatusQuery(value = '') {
-  const text = NORMAL(value).replace(/[?!.।]/g, ' ');
 
-  return (
-    /(?:আমার\s*)?অর্ডার(?:টা|টি)?\s*(?:আছে|আসে|কোথায়|কোথায়|কই|স্ট্যাটাস|চেক|দেখান|দেখবো|কি\s*অবস্থা)/i.test(text) ||
-    /(?:amar\s*)?order\s*(?:ase|ache|koi|status|check|update|ki\s*obostha)/i.test(text) ||
-    /order\s*status|check\s*(?:my\s*)?order/i.test(text)
-  );
+function isOrderStatusQuery(value = '') {
+  const text = NORMAL(value)
+    .replace(/[?!.।,،]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const hasOrder =
+    /(অর্ডার|order|orders)/i.test(text);
+
+  if (!hasOrder) return false;
+
+  // Explicit order ownership or lookup wording.
+  const personalOrder =
+    /(আমার|নিজের|amar|amr|my|mine)/i.test(text);
+
+  const lookupWords =
+    /(কোথায়|কোথায়|কই|কতদিন|কবে|এখনো|এখনও|আসেনি|আসে নাই|পাইনি|পাই নাই|পৌঁছায়নি|পৌঁছায়নি|পৌঁছেনি|স্ট্যাটাস|অবস্থা|চেক|দেখান|দেখবো|খবর|আপডেট|কোথায় আছে|কোথায় আছে|where|status|check|update|track|tracking|kotay|kothay|koi|kobe|koto din|asheni|ase nai|paini|pai nai|pouchayni|obostha)/i.test(text);
+
+  return personalOrder || lookupWords;
 }
 
-async function getCustomerOrderStatus({ psid, pageId }) {
+async function getCustomerOrderStatus({
+  psid,
+  pageId,
+  session,
+  showMore = false,
+}) {
   try {
     const snapshot = await db
       .collection(ORDERS_COLLECTION)
       .where('channel.senderId', '==', String(psid))
-      .limit(20)
       .get();
 
     const orders = snapshot.docs
@@ -938,21 +954,28 @@ async function getCustomerOrderStatus({ psid, pageId }) {
         String(order.pageId) === String(pageId)
       )
       .sort((a, b) => {
-        const timeA =
-          Number(a.createdAtMs) ||
-          Date.parse(a.createdAt || '') ||
-          0;
+        const getTime = (order) => {
+          if (Number(order.createdAtMs) > 0) {
+            return Number(order.createdAtMs);
+          }
 
-        const timeB =
-          Number(b.createdAtMs) ||
-          Date.parse(b.createdAt || '') ||
-          0;
+          if (order.createdAt?.toMillis) {
+            return order.createdAt.toMillis();
+          }
 
-        return timeB - timeA;
-      })
-      .slice(0, 3);
+          if (order.createdAt?._seconds) {
+            return order.createdAt._seconds * 1000;
+          }
+
+          return Date.parse(order.createdAt || '') || 0;
+        };
+
+        return getTime(b) - getTime(a);
+      });
 
     if (!orders.length) {
+      session.orderLookupOffset = 0;
+
       return {
         text:
           'এই Messenger অ্যাকাউন্ট থেকে কোনো অর্ডার খুঁজে পাইনি। 😊\n' +
@@ -960,6 +983,21 @@ async function getCustomerOrderStatus({ psid, pageId }) {
         qr: MAIN_QR,
       };
     }
+
+    let offset = showMore
+      ? Math.max(0, Number(session.orderLookupOffset) || 0)
+      : 0;
+
+    // Avoid showing an empty page if the offset is outdated.
+    if (offset >= orders.length) {
+      offset = 0;
+    }
+
+    const currentOrders = orders.slice(offset, offset + 3);
+    const nextOffset = offset + currentOrders.length;
+    const hasMore = nextOffset < orders.length;
+
+    session.orderLookupOffset = hasMore ? nextOffset : 0;
 
     const statusLabels = {
       pending: 'অর্ডার গ্রহণ করা হয়েছে — অপেক্ষমাণ',
@@ -970,7 +1008,7 @@ async function getCustomerOrderStatus({ psid, pageId }) {
       cancelled: 'অর্ডার বাতিল হয়েছে',
     };
 
-    const lines = orders.map((order, index) => {
+    const lines = currentOrders.map((order, index) => {
       const items = Array.isArray(order.items)
         ? order.items
         : [];
@@ -991,19 +1029,31 @@ async function getCustomerOrderStatus({ psid, pageId }) {
       const status = NORMAL(order.status || 'pending');
 
       return [
-        `${index + 1}. অর্ডার আইডি: ${safeText(order.orderId || order.id, 50)}`,
+        `${offset + index + 1}. অর্ডার আইডি: ${safeText(order.orderId || order.id, 50)}`,
         `পণ্য: ${products.join(', ') || 'তথ্য পাওয়া যায়নি'}`,
         `মোট: ${Number(order.total || 0).toLocaleString('bn-BD')} টাকা`,
         `স্ট্যাটাস: ${statusLabels[status] || safeText(order.status || 'অপেক্ষমাণ', 40)}`,
       ].join('\n');
     });
 
+    const quickReplies = hasMore
+      ? [
+          {
+            title: 'আরও অর্ডার দেখুন',
+            payload: 'MORE_ORDERS',
+          },
+          ...MAIN_QR,
+        ]
+      : MAIN_QR;
+
     return {
       text:
-        `আপনার অর্ডারের তথ্য পেয়েছি 😊\n\n` +
+        `আপনার ${showMore ? 'পরবর্তী ' : 'সর্বশেষ ' }অর্ডারের তথ্য 😊\n\n` +
         lines.join('\n\n') +
-        '\n\nআর কিছু জানতে চান?',
-      qr: MAIN_QR,
+        (hasMore
+          ? '\n\nআরও অর্ডার দেখতে নিচের বাটনে চাপ দিন।'
+          : '\n\nএগুলোই আপনার সর্বশেষ অর্ডার। আর কিছু জানতে চান?'),
+      qr: quickReplies,
     };
   } catch (error) {
     console.error(
@@ -1018,6 +1068,7 @@ async function getCustomerOrderStatus({ psid, pageId }) {
     };
   }
 }
+
 
 
 // --------------------------------------------------
@@ -1046,12 +1097,21 @@ async function decide({
 
   // Customer order status lookup.
 // Must run before product search and Gemini.
-if (isOrderStatusQuery(text)) {
-  return getCustomerOrderStatus({
-    psid,
-    pageId,
-  });
-}
+
+  // Customer order status lookup.
+  // Must run before product search and Gemini.
+  if (
+    isOrderStatusQuery(text) ||
+    payload === 'MORE_ORDERS'
+  ) {
+    return getCustomerOrderStatus({
+      psid,
+      pageId,
+      session,
+      showMore: payload === 'MORE_ORDERS',
+    });
+  }
+
 
   const allCollections = peekCollections();
 
@@ -1926,8 +1986,12 @@ async function handleIncoming(event) {
     // ----------------------------------------------
     // HUMAN HANDOVER
     // ----------------------------------------------
-    
-if (session.handover.on && !isOrderStatusQuery(text)) {
+
+if (
+  session.handover.on &&
+  !isOrderStatusQuery(text) &&
+  payload !== 'MORE_ORDERS'
+) {
 
       const handoverAt = Number(session.handover.at || 0);
 
