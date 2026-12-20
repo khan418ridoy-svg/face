@@ -62,6 +62,15 @@ app.get('/health', (_req, res) => {
 });
 
 // --------------------------------------------------
+// INTERNAL ORDER STATUS NOTIFICATION
+// --------------------------------------------------
+
+app.use(
+  '/internal/order-status-notification',
+  require('./routes/internal/orderStatusNotification.routes')
+);
+
+// --------------------------------------------------
 // FACEBOOK WEBHOOK
 // --------------------------------------------------
 
