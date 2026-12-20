@@ -71,6 +71,15 @@ app.use(
 );
 
 // --------------------------------------------------
+// INTERNAL ORDER MESSENGER INBOX
+// --------------------------------------------------
+
+app.use(
+  '/internal/order-messenger-inbox',
+  require('./routes/internal/orderMessengerInbox.routes')
+);
+
+// --------------------------------------------------
 // FACEBOOK WEBHOOK
 // --------------------------------------------------
 
