@@ -21,25 +21,47 @@ function safeText(value, max = 150) {
   return String(value || '').trim().slice(0, max);
 }
 
-function createStatusMessage({ name, orderId, status, total }) {
+function createStatusMessage({
+  pageName,
+  name,
+  orderId,
+  status,
+  total,
+}) {
   const customer = name ? `${name} ভাই/আপু` : 'প্রিয় গ্রাহক';
 
   const messages = {
-    pending: 'আপনার অর্ডারটি গ্রহণ করা হয়েছে। আমরা শিগগিরই এটি যাচাই করব।',
-    confirmed: 'আপনার অর্ডারটি নিশ্চিত করা হয়েছে। ধন্যবাদ আমাদের সঙ্গে থাকার জন্য।',
-    processing: 'আপনার অর্ডারটি প্রস্তুত করা হচ্ছে। প্রস্তুত হলে পরবর্তী আপডেট জানানো হবে।',
-    shipped: 'আপনার অর্ডারটি কুরিয়ারে পাঠানো হয়েছে। ডেলিভারি সম্পন্ন হলে জানানো হবে।',
-    delivered: 'আপনার অর্ডারটি ডেলিভারি সম্পন্ন হয়েছে। Nishat Fashion-এর সঙ্গে থাকার জন্য ধন্যবাদ।',
-    cancelled: 'আপনার অর্ডারটি বাতিল করা হয়েছে। কোনো সহযোগিতা প্রয়োজন হলে আমাদের ইনবক্সে জানাবেন।',
-    returned: 'আপনার অর্ডারটির Return status আপডেট করা হয়েছে। বিস্তারিত জানতে আমাদের ইনবক্সে যোগাযোগ করুন।',
-    exchange: 'আপনার অর্ডারটির Exchange status আপডেট করা হয়েছে। বিস্তারিত জানতে আমাদের ইনবক্সে যোগাযোগ করুন।',
+    pending:
+      'আপনার অর্ডারটি গ্রহণ করা হয়েছে। আমরা শিগগিরই এটি যাচাই করব।',
+
+    confirmed:
+      'আপনার অর্ডারটি নিশ্চিত করা হয়েছে। ধন্যবাদ আমাদের সঙ্গে থাকার জন্য।',
+
+    processing:
+      'আপনার অর্ডারটি প্রস্তুত করা হচ্ছে। প্রস্তুত হলে পরবর্তী আপডেট জানানো হবে।',
+
+    shipped:
+      'আপনার অর্ডারটি কুরিয়ারে পাঠানো হয়েছে। ডেলিভারি সম্পন্ন হলে জানানো হবে।',
+
+    delivered:
+      'আপনার অর্ডারটি ডেলিভারি সম্পন্ন হয়েছে।',
+
+    cancelled:
+      'আপনার অর্ডারটি বাতিল করা হয়েছে। কোনো সহযোগিতা প্রয়োজন হলে আমাদের ইনবক্সে জানাবেন।',
+
+    returned:
+      'আপনার অর্ডারটি ফেরত (Return) সংক্রান্ত আপডেট করা হয়েছে। বিস্তারিত জানতে আমাদের ইনবক্সে যোগাযোগ করুন।',
+
+    exchange:
+      'আপনার অর্ডারটি পরিবর্তন (Exchange) সংক্রান্ত আপডেট করা হয়েছে। বিস্তারিত জানতে আমাদের ইনবক্সে যোগাযোগ করুন।',
   };
 
   const amount = Number(total);
 
   return [
-    `আসসালামু আলাইকুম ${customer}।`,
+    safeText(pageName, 100) || 'Nishat Fashion',
     '',
+    `আসসালামু আলাইকুম ${customer}।`,
     `আপনার অর্ডার: ${orderId}`,
     `বর্তমান অবস্থা: ${status}`,
     messages[status],
@@ -48,7 +70,9 @@ function createStatusMessage({ name, orderId, status, total }) {
       : '',
     '',
     'Nishat Fashion-এর সঙ্গে থাকার জন্য ধন্যবাদ।',
-  ].filter(Boolean).join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 router.post('/', async (req, res) => {
@@ -56,7 +80,11 @@ router.post('/', async (req, res) => {
     const configuredSecret = process.env.ORDER_STATUS_WEBHOOK_SECRET;
     const receivedSecret = req.get('x-order-status-secret');
 
-    if (!configuredSecret || !receivedSecret || receivedSecret !== configuredSecret) {
+    if (
+      !configuredSecret ||
+      !receivedSecret ||
+      receivedSecret !== configuredSecret
+    ) {
       return res.status(401).json({
         success: false,
         error: 'Unauthorized request.',
@@ -94,6 +122,7 @@ router.post('/', async (req, res) => {
     }
 
     const message = createStatusMessage({
+      pageName: page.name || pageId,
       name,
       orderId,
       status,
@@ -107,6 +136,7 @@ router.post('/', async (req, res) => {
       message: 'Messenger notification পাঠানো হয়েছে।',
       orderId,
       status,
+      pageName: page.name || pageId,
     });
   } catch (error) {
     console.error('[ORDER STATUS NOTIFICATION]', error.message);
