@@ -26,6 +26,9 @@ const {
 
 const cat = require('./catalog.service');
 const trace = require('./trace.service');
+const {
+  saveOrderWithStock,
+} = require('../order/stockMovement.service');
 
 // --------------------------------------------------
 // CONFIG
@@ -871,10 +874,7 @@ async function confirmOrder({
 
   if (!dry) {
     // Create prevents accidental overwrite of an existing order ID.
-    await db
-      .collection(ORDERS_COLLECTION)
-      .doc(orderId)
-      .create(draft);
+    await saveOrderWithStock(draft);
 
     if (process.env.ADMIN_PSID) {
       fb.sendMessage(
