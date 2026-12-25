@@ -114,7 +114,7 @@ async function saveOrderWithStock(draft) {
     }
 
     const indexSnap = await transaction.get(indexRef);
-    const metaSnap = await transaction.get(metaRef);
+
 
     const productMap = new Map();
 
