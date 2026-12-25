@@ -357,7 +357,7 @@ function priceOrder(order, index) {
     lines.push({
       productId: String(p.id || ''),
       productSku: String(p.sku || ''),
-      variantId: String(v.variantId || ''),
+      variantId: String(v.id || v.variantId || ''),
       variantSku: String(v.variantSku || ''),
       name: String(p.name || p.title || 'প্রোডাক্ট'),
       color: String(v.color || ''),
